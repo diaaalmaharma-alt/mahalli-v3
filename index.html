@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>محلّي برو</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
+body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#020617,#0f172a 55%,#022c22);color:#0f172a}
+.card{width:100%;max-width:420px;background:#fff;border-radius:24px;overflow:hidden}
+header{background:#0f172a;color:#fff;text-align:center;padding:24px}header span{color:#34d399;font-size:14px}
+section{padding:24px;display:grid;gap:12px}
+input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;font-size:15px}
+button{padding:13px;border:0;border-radius:12px;background:#059669;color:#fff;font-weight:900;font-size:15px;cursor:pointer}
+button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #10b981}
+#msg{color:#be123c;font-weight:700;text-align:center;min-height:24px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="card">
+<header><h1>محلّي برو <span>Mahalli Pro</span></h1><p>إدارة المغاسل والسجاد والكنب والسيارات</p></header>
+<section id="auth">
+  <input id="email" type="email" placeholder="الإيميل" dir="ltr" autocomplete="username">
+  <input id="pass" type="password" placeholder="كلمة السر (8 خانات أو أكثر)" dir="ltr" autocomplete="current-password">
+  <button id="login">دخول</button>
+  <button id="signup" class="alt">إنشاء حساب جديد</button>
+</section>
+<section id="newshop" hidden>
+  <b>شو اسم محلك؟</b>
+  <input id="shopname" placeholder="مثال: مغسلة الأمانة" maxlength="60">
+  <button id="create">إنشاء المحل</button>
+  <button class="alt out">خروج</button>
+</section>
+<section id="home" hidden>
+  <h2 id="title"></h2>
+  <p>دخلت بنجاح. الخطوة الجاية: شاشة الطلب الجديد.</p>
+  <button class="alt out">خروج</button>
+</section>
+<p id="msg" role="status"></p>
+</div>
+<script>
+const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
+const $ = id => document.getElementById(id);
+const say = t => $('msg').textContent = t;
+const show = id => ['auth','newshop','home'].forEach(s => $(s).hidden = s !== id);
+
+async function refresh() {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return show('auth');
+  const { data, error } = await db.from('members').select('role, shops(name)').maybeSingle();
+  if (error) return say('تعذر تحميل المحل: ' + error.message);
+  if (!data) return show('newshop');
+  $('title').textContent = data.shops.name;
+  show('home');
+}
+
+async function run(btn, action) {
+  btn.disabled = true; say('');
+  try {
+    const { error } = await action();
+    if (error) say('صار خطأ: ' + error.message);
+    else await refresh();
+  } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
+  btn.disabled = false;
+}
+
+const creds = () => ({ email: $('email').value.trim(), password: $('pass').value });
+$('login').onclick = e => run(e.target, () => db.auth.signInWithPassword(creds()));
+$('signup').onclick = e => {
+  if (creds().password.length < 8) return say('كلمة السر لازم 8 خانات أو أكثر.');
+  run(e.target, () => db.auth.signUp(creds()));
+};
+$('create').onclick = e => {
+  const name = $('shopname').value.trim();
+  if (!name) return say('اكتب اسم المحل.');
+  run(e.target, () => db.rpc('create_shop', { shop_name: name }));
+};
+document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
+refresh();
+</script>
+</body>
+</html>
