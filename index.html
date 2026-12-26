@@ -18,6 +18,12 @@ button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #10b981}
 #msg{color:#be123c;font-weight:700;text-align:center;min-height:24px}
 [hidden]{display:none!important}
+body.wide .card{max-width:600px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{background:#f1f5f9;color:#0f172a;padding:9px 2px;font-size:13px}.tabs .on{background:#059669;color:#fff}
+.item,.sum{display:flex;justify-content:space-between;align-items:center;gap:8px}.item{border:1px solid #e2e8f0;border-radius:14px;padding:10px}.item small{display:block;color:#059669;font-weight:700}
+.qty{display:flex;gap:4px}.qty button{width:40px;padding:6px}.qty input{width:64px;padding:6px;text-align:center}
+#bill{background:#0f172a;color:#fff;border-radius:16px;padding:14px}#total{color:#34d399;font-size:26px}
+#wa{display:block;text-align:center;padding:13px;border-radius:12px;background:#25d366;color:#052e16;font-weight:900;text-decoration:none}
 </style>
 </head>
 <body>
@@ -37,7 +43,15 @@ button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
 </section>
 <section id="home" hidden>
   <h2 id="title"></h2>
-  <p>دخلت بنجاح. الخطوة الجاية: شاشة الطلب الجديد.</p>
+  <input id="cname" placeholder="اسم الزبون">
+  <input id="cphone" type="tel" placeholder="رقم الموبايل 07XXXXXXXX" dir="ltr">
+  <div class="tabs" id="tabs"></div>
+  <div id="items" style="display:grid;gap:8px"></div>
+  <div id="bill"><div id="lines"></div><div class="sum"><b>المجموع</b><b id="total"></b></div></div>
+  <input id="disc" type="number" min="0" step="0.25" placeholder="خصم (د.أ)">
+  <input id="paid" type="number" min="0" step="0.25" placeholder="المدفوع هلأ أو العربون (د.أ)">
+  <button id="save">حفظ الطلب</button>
+  <a id="wa" target="_blank" rel="noopener" hidden>إرسال الوصل على واتساب</a>
   <button class="alt out">خروج</button>
 </section>
 <p id="msg" role="status"></p>
@@ -46,14 +60,16 @@ button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
 const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
-const show = id => ['auth','newshop','home'].forEach(s => $(s).hidden = s !== id);
+const show = id => (document.body.classList.toggle('wide', id === 'home'), ['auth','newshop','home']).forEach(s => $(s).hidden = s !== id);
+const money = v => v.toFixed(2) + ' د.أ';
 
 async function refresh() {
   const { data: { session } } = await db.auth.getSession();
   if (!session) return show('auth');
-  const { data, error } = await db.from('members').select('role, shops(name)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name)').maybeSingle();
   if (error) return say('تعذر تحميل المحل: ' + error.message);
   if (!data) return show('newshop');
+  shop = data;
   $('title').textContent = data.shops.name;
   show('home');
 }
@@ -79,6 +95,55 @@ $('create').onclick = e => {
   if (!name) return say('اكتب اسم المحل.');
   run(e.target, () => db.rpc('create_shop', { shop_name: name }));
 };
+// أسعار تجريبية: [الاسم، السعر، القسم]
+const menu = [['قميص',0.75,'ملابس'],['بنطلون',1,'ملابس'],['بدلة',3,'ملابس'],['عباية',2,'ملابس'],
+  ['سجاد (بالمتر المربع)',1.25,'سجاد'],['مقعد كنب',4,'كنب'],['كنبة 3 مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
+  ['غسيل سيارة صغيرة',3,'سيارات'],['غسيل جيب',4,'سيارات'],['غسيل VIP',8,'سيارات']];
+let shop, cat = 'ملابس', qty = {};
+const round = v => Math.round(v * 100) / 100;
+function bill() {
+  const items = menu.map(([name, price], i) => ({ name, price, qty: qty[i] || 0 })).filter(x => x.qty > 0);
+  const sub = round(items.reduce((a, x) => a + round(x.price * x.qty), 0));
+  const discount = Math.min(sub, Math.max(0, round(+$('disc').value || 0)));
+  const total = round(sub - discount);
+  const paid = Math.min(total, Math.max(0, round(+$('paid').value || 0)));
+  return { items, discount, total, paid };
+}
+function totals() {
+  const b = bill();
+  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${x.name} × ${x.qty}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
+    + (b.discount ? `<div class="sum"><span>خصم</span><span>${money(b.discount)}</span></div>` : '')
+    + (b.paid ? `<div class="sum"><span>الباقي</span><span>${money(round(b.total - b.paid))}</span></div>` : '');
+  $('total').textContent = money(b.total);
+}
+function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
+function draw() {
+  $('tabs').innerHTML = [...new Set(menu.map(m => m[2]))].map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()">${c}</button>`).join('');
+  $('items').innerHTML = menu.map(([n, p, c], i) => c !== cat ? '' : `<div class="item"><span>${n}<small>${money(p)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="الكمية" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
+  totals();
+}
+$('disc').oninput = $('paid').oninput = totals;
+$('save').onclick = async () => {
+  const name = $('cname').value.trim(), phone = $('cphone').value.replace(/\D/g, ''), b = bill();
+  say('');
+  if (!name || phone.length < 9) return say('اكتب اسم الزبون ورقم موبايله.');
+  if (!b.items.length) return say('اختر خدمة أو قطعة.');
+  $('save').disabled = true;
+  try {
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, ...b }).select('id').single();
+    if (error) say('ما انحفظ الطلب: ' + error.message);
+    else {
+      const text = [shop.shops.name, `وصل طلب رقم ${data.id}`, `الزبون: ${name}`, ...b.items.map(x => `${x.name} × ${x.qty}`),
+        `المجموع: ${money(b.total)}`, `المدفوع: ${money(b.paid)}`, `الباقي: ${money(round(b.total - b.paid))}`].join('\n');
+      $('wa').href = 'https://wa.me/' + phone.replace(/^0/, '962') + '?text=' + encodeURIComponent(text);
+      $('wa').hidden = false;
+      qty = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
+      draw(); say(`انحفظ الطلب رقم ${data.id} ✅`);
+    }
+  } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
+  $('save').disabled = false;
+};
+draw();
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 refresh();
 </script>
