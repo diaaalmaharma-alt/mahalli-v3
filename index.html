@@ -16,7 +16,7 @@ input,select{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:12px
 button{padding:13px;border:0;border-radius:12px;background:#059669;color:#fff;font-weight:900;font-size:15px;cursor:pointer}
 button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #10b981}
-#msg{color:#be123c;font-weight:700;text-align:center;min-height:24px}
+#banner{background:#fef3c7;color:#92400e;border-radius:12px;padding:10px;text-align:center;font-weight:700}#msg{color:#be123c;font-weight:700;text-align:center;min-height:24px}
 [hidden]{display:none!important}
 body.wide .card{max-width:600px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{background:#f1f5f9;color:#0f172a;padding:9px 2px;font-size:13px}.tabs .on{background:#059669;color:#fff}
@@ -46,8 +46,15 @@ body.wide .card{max-width:600px}
   <button id="join">انضم لمحل</button>
   <button class="alt out">خروج</button>
 </section>
+<section id="pending" hidden>
+  <b id="pendingname"></b>
+  <p>محلك بانتظار التفعيل. تواصل معنا لتفعيل الاشتراك، وبعدها اكبس الزر.</p>
+  <button id="recheck">تحقق من التفعيل</button>
+  <button class="alt out">خروج</button>
+</section>
 <section id="home" hidden>
   <h2 id="title"></h2>
+  <p id="banner" hidden></p>
   <div class="nav"><button id="navnew">طلب جديد</button><button id="navorders" class="off">الطلبات</button><button id="navprices" class="off" hidden>الأسعار</button><button id="navreport" class="off" hidden>التقرير</button><button id="navstaff" class="off" hidden>الموظفين</button></div>
   <div id="newview">
   <input id="cname" placeholder="اسم الزبون">
@@ -76,15 +83,17 @@ body.wide .card{max-width:600px}
 const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
-const show = id => (document.body.classList.toggle('wide', id === 'home'), ['auth','newshop','home']).forEach(s => $(s).hidden = s !== id);
+const show = id => (document.body.classList.toggle('wide', id === 'home'), ['auth','newshop','pending','home']).forEach(s => $(s).hidden = s !== id);
 const money = v => v.toFixed(2) + ' د.أ';
 
 async function refresh() {
   const { data: { session } } = await db.auth.getSession();
   if (!session) return show('auth');
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until)').maybeSingle();
   if (error) return say('تعذر تحميل المحل: ' + error.message);
   if (!data) return show('newshop');
+  const until = data.shops.active_until;
+  if (!until) { $('pendingname').textContent = data.shops.name; return show('pending'); }
   const prices = await db.from('catalogs').select('data').eq('shop_id', data.shop_id).maybeSingle();
   // إذا ما قدرنا نقرأ الأسعار بنوقف، عشان ما ينحسب طلب بأسعار غلط
   if (prices.error) return say('تعذر تحميل الأسعار: ' + prices.error.message);
@@ -93,6 +102,21 @@ async function refresh() {
   $('navprices').hidden = $('navreport').hidden = $('navstaff').hidden = shop.role !== 'owner';
   $('title').textContent = data.shops.name;
   show('home');
+  subscription(until);
+}
+
+// قاعدة البيانات هي اللي بتمنع. هون بس بنرتب الشاشة حسب حالة الاشتراك (بتوقيت عمّان)
+function subscription(until) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Amman' });
+  const days = Math.round((Date.parse(until) - Date.parse(today)) / 86400000);
+  const expired = days < 0, owner = shop.role === 'owner';
+  $('navnew').hidden = expired;
+  $('navprices').hidden = !owner || expired;
+  $('newcode').hidden = expired;
+  $('banner').hidden = !(expired || (owner && days <= 7));
+  $('banner').textContent = expired ? 'انتهى الاشتراك. بتقدر تكمّل الطلبات القديمة، بس بدون طلبات جديدة.'
+    : days === 0 ? 'اليوم آخر يوم بالاشتراك.' : `الأيام الباقية بالاشتراك: ${days}`;
+  if (expired) view('orders');
 }
 
 async function run(btn, action) {
@@ -340,6 +364,7 @@ $('navorders').onclick = () => view('orders');
 $('navprices').onclick = () => view('prices');
 $('navreport').onclick = () => view('report');
 $('navstaff').onclick = () => view('staff');
+$('recheck').onclick = e => run(e.target, async () => ({}));
 $('join').onclick = e => {
   const code = $('invite').value.trim();
   if (!code) return say('اكتب رمز الدعوة.');
