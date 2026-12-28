@@ -22,7 +22,7 @@ body.wide .card{max-width:600px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{background:#f1f5f9;color:#0f172a;padding:9px 2px;font-size:13px}.tabs .on{background:#059669;color:#fff}
 .item,.sum{display:flex;justify-content:space-between;align-items:center;gap:8px}.item{border:1px solid #e2e8f0;border-radius:14px;padding:10px}.item small{display:block;color:#059669;font-weight:700}
 .qty{display:flex;gap:4px}.qty button{min-width:40px;padding:6px 12px;white-space:nowrap}
-.nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.nav .off{background:#f1f5f9;color:#0f172a}
+.nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.nav button{padding:11px 2px;font-size:13px}#staffview{display:grid;gap:10px}#code{text-align:center;font-size:30px;letter-spacing:4px;user-select:all}#staffview small{display:block;text-align:center}.nav .off{background:#f1f5f9;color:#0f172a}
 #newview,#ordersview,#pricesview{display:grid;gap:12px}.edit{display:grid;grid-template-columns:1fr 90px 44px;gap:6px}.edit.size{grid-template-columns:1fr 1fr 44px}.edit input{padding:9px}.edit button{padding:6px}.order{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:6px}.order a{text-align:center;font-weight:700;color:#047857}.due select,.pay select{width:auto;padding:6px}.pay{display:flex;gap:6px}.pay button{flex:1}#reportview{display:grid;gap:8px}.order.late{border:2px solid #dc2626;background:#fef2f2}.late .due{color:#b91c1c;font-weight:900}.due input{width:auto;padding:6px}.qty input{width:64px;padding:6px;text-align:center}
 #bill{background:#0f172a;color:#fff;border-radius:16px;padding:14px}#total{color:#34d399;font-size:26px}
 #wa{display:block;text-align:center;padding:13px;border-radius:12px;background:#25d366;color:#052e16;font-weight:900;text-decoration:none}
@@ -41,11 +41,14 @@ body.wide .card{max-width:600px}
   <b>شو اسم محلك؟</b>
   <input id="shopname" placeholder="مثال: مغسلة الأمانة" maxlength="60">
   <button id="create">إنشاء المحل</button>
+  <b>أو إذا إنت موظف: انضم برمز الدعوة</b>
+  <input id="invite" placeholder="رمز الدعوة" maxlength="8" dir="ltr" autocomplete="off">
+  <button id="join">انضم لمحل</button>
   <button class="alt out">خروج</button>
 </section>
 <section id="home" hidden>
   <h2 id="title"></h2>
-  <div class="nav"><button id="navnew">طلب جديد</button><button id="navorders" class="off">الطلبات</button><button id="navprices" class="off" hidden>الأسعار</button><button id="navreport" class="off" hidden>التقرير</button></div>
+  <div class="nav"><button id="navnew">طلب جديد</button><button id="navorders" class="off">الطلبات</button><button id="navprices" class="off" hidden>الأسعار</button><button id="navreport" class="off" hidden>التقرير</button><button id="navstaff" class="off" hidden>الموظفين</button></div>
   <div id="newview">
   <input id="cname" placeholder="اسم الزبون">
   <input id="cphone" type="tel" placeholder="رقم الموبايل 07XXXXXXXX" dir="ltr">
@@ -64,6 +67,7 @@ body.wide .card{max-width:600px}
   <div id="ordersview" hidden><input id="search" type="search" placeholder="ابحث بالاسم أو الموبايل أو رقم الطلب"><div class="tabs" id="filters" style="grid-template-columns:repeat(3,1fr)"></div><div id="list" style="display:grid;gap:8px"></div></div>
   <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices">حفظ الأسعار</button></div>
   <div id="reportview" hidden></div>
+  <div id="staffview" hidden><button id="newcode">رمز دعوة جديد</button><div id="codebox" hidden><b id="code" style="display:block"></b><small>ابعته للموظف. لمرة وحدة، وبيخلص بعد 24 ساعة.</small></div><b>الموظفين</b><div id="staff" style="display:grid;gap:8px"></div></div>
   <button class="alt out">خروج</button>
 </section>
 <p id="msg" role="status"></p>
@@ -86,7 +90,7 @@ async function refresh() {
   if (prices.error) return say('تعذر تحميل الأسعار: ' + prices.error.message);
   shop = data;
   useCatalog(prices.data ? prices.data.data : DEFAULTS);
-  $('navprices').hidden = $('navreport').hidden = shop.role !== 'owner';
+  $('navprices').hidden = $('navreport').hidden = $('navstaff').hidden = shop.role !== 'owner';
   $('title').textContent = data.shops.name;
   show('home');
 }
@@ -209,13 +213,14 @@ const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
 function view(name) {
   say('');
-  for (const v of ['new', 'orders', 'prices', 'report']) {
+  for (const v of ['new', 'orders', 'prices', 'report', 'staff']) {
     $(v + 'view').hidden = v !== name;
     $('nav' + v).className = v === name ? '' : 'off';
   }
   if (name === 'new' && !dueChanged) resetDue();
   if (name === 'orders') load();
   if (name === 'report') report();
+  if (name === 'staff') { $('codebox').hidden = true; staffList(); }
   if (name === 'prices') { draft = structuredClone(catalog); editor(); }
 }
 async function report() {
@@ -228,6 +233,31 @@ async function report() {
     + row('منه كاش', money(+r.cash)) + row('منه كليك', money(+r.cliq))
     + row('إلك عند الزباين', money(+r.owed)) + row('طلبات متأخرة', +r.late);
 }
+let staff = [];
+async function staffList() {
+  $('staff').textContent = 'جاري التحميل...';
+  const { data, error } = await db.rpc('list_staff');
+  if (error) { $('staff').textContent = ''; return say('تعذر تحميل الموظفين: ' + error.message); }
+  staff = data;
+  $('staff').innerHTML = staff.map((m, i) => `<div class="item"><span dir="ltr">${esc(m.email)}</span><button class="alt" onclick="removeStaff(${i})">إزالة</button></div>`).join('') || 'ما في موظفين لسا.';
+}
+async function removeStaff(i) {
+  say('');
+  if (!confirm(`متأكد إنك بدك تشيل ${staff[i].email}؟`)) return;
+  const { error } = await db.rpc('remove_staff', { staff_id: staff[i].user_id });
+  if (error) return say('ما انشال: ' + error.message);
+  staffList();
+}
+$('newcode').onclick = async () => {
+  say('');
+  $('newcode').disabled = true;
+  try {
+    const { data, error } = await db.rpc('create_invite');
+    if (error) say('صار خطأ: ' + error.message);
+    else { $('code').textContent = data; $('codebox').hidden = false; }
+  } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
+  $('newcode').disabled = false;
+};
 function editor() {
   const num = (value, label, set) => `<input type="number" min="0" step="any" aria-label="${label}" placeholder="${label}" value="${value}" oninput="${set}=+this.value">`;
   const del = (list, i) => `<button class="alt" aria-label="حذف" onclick="${list}.splice(${i},1);editor()">✕</button>`;
@@ -309,6 +339,12 @@ $('navnew').onclick = () => view('new');
 $('navorders').onclick = () => view('orders');
 $('navprices').onclick = () => view('prices');
 $('navreport').onclick = () => view('report');
+$('navstaff').onclick = () => view('staff');
+$('join').onclick = e => {
+  const code = $('invite').value.trim();
+  if (!code) return say('اكتب رمز الدعوة.');
+  run(e.target, () => db.rpc('join_shop', { invite_code: code }));
+};
 useCatalog(DEFAULTS);
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 // عند الخروج (حتى من تبويب تاني) نحمّل الصفحة من جديد عشان ما تضل بيانات الحساب السابق
