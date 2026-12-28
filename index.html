@@ -16,7 +16,7 @@ input,select{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:12px
 button{padding:13px;border:0;border-radius:12px;background:#059669;color:#fff;font-weight:900;font-size:15px;cursor:pointer}
 button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #10b981}
-#banner{background:#fef3c7;color:#92400e;border-radius:12px;padding:10px;text-align:center;font-weight:700}#msg{color:#be123c;font-weight:700;text-align:center;min-height:24px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.four button{padding:9px 2px;font-size:13px}#banner{background:#fef3c7;color:#92400e;border-radius:12px;padding:10px;text-align:center;font-weight:700}#msg{color:#be123c;font-weight:700;text-align:center;min-height:24px}
 [hidden]{display:none!important}
 body.wide .card{max-width:600px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{background:#f1f5f9;color:#0f172a;padding:9px 2px;font-size:13px}.tabs .on{background:#059669;color:#fff}
@@ -44,12 +44,14 @@ body.wide .card{max-width:600px}
   <b>أو إذا إنت موظف: انضم برمز الدعوة</b>
   <input id="invite" placeholder="رمز الدعوة" maxlength="8" dir="ltr" autocomplete="off">
   <button id="join">انضم لمحل</button>
+  <button class="alt adm" hidden>إدارة المحلات</button>
   <button class="alt out">خروج</button>
 </section>
 <section id="pending" hidden>
   <b id="pendingname"></b>
   <p>محلك بانتظار التفعيل. تواصل معنا لتفعيل الاشتراك، وبعدها اكبس الزر.</p>
   <button id="recheck">تحقق من التفعيل</button>
+  <button class="alt adm" hidden>إدارة المحلات</button>
   <button class="alt out">خروج</button>
 </section>
 <section id="home" hidden>
@@ -75,7 +77,13 @@ body.wide .card{max-width:600px}
   <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices">حفظ الأسعار</button></div>
   <div id="reportview" hidden></div>
   <div id="staffview" hidden><button id="newcode">رمز دعوة جديد</button><div id="codebox" hidden><b id="code" style="display:block"></b><small>ابعته للموظف. لمرة وحدة، وبيخلص بعد 24 ساعة.</small></div><b>الموظفين</b><div id="staff" style="display:grid;gap:8px"></div></div>
+  <button class="alt adm" hidden>إدارة المحلات</button>
   <button class="alt out">خروج</button>
+</section>
+<section id="admin" hidden>
+  <h2>إدارة المحلات</h2>
+  <div id="shops" style="display:grid;gap:8px"></div>
+  <button id="back" class="alt">رجوع</button>
 </section>
 <p id="msg" role="status"></p>
 </div>
@@ -83,12 +91,15 @@ body.wide .card{max-width:600px}
 const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
-const show = id => (document.body.classList.toggle('wide', id === 'home'), ['auth','newshop','pending','home']).forEach(s => $(s).hidden = s !== id);
+const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
 const money = v => v.toFixed(2) + ' د.أ';
 
 async function refresh() {
   const { data: { session } } = await db.auth.getSession();
   if (!session) return show('auth');
+  // الزر بس للترتيب. الحماية الحقيقية جوّا دوال قاعدة البيانات
+  const admin = (await db.rpc('is_admin')).data === true;
+  document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
   const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until)').maybeSingle();
   if (error) return say('تعذر تحميل المحل: ' + error.message);
   if (!data) return show('newshop');
@@ -105,9 +116,11 @@ async function refresh() {
   subscription(until);
 }
 
+const ammanToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Amman' });
+
 // قاعدة البيانات هي اللي بتمنع. هون بس بنرتب الشاشة حسب حالة الاشتراك (بتوقيت عمّان)
 function subscription(until) {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Amman' });
+  const today = ammanToday();
   const days = Math.round((Date.parse(until) - Date.parse(today)) / 86400000);
   const expired = days < 0, owner = shop.role === 'owner';
   $('navnew').hidden = expired;
@@ -364,6 +377,33 @@ $('navorders').onclick = () => view('orders');
 $('navprices').onclick = () => view('prices');
 $('navreport').onclick = () => view('report');
 $('navstaff').onclick = () => view('staff');
+let shopList = [];
+async function adminList() {
+  $('shops').textContent = 'جاري التحميل...';
+  const { data, error } = await db.rpc('admin_list');
+  if (error) { $('shops').textContent = ''; return say('تعذر تحميل المحلات: ' + error.message); }
+  shopList = data;
+  const today = ammanToday();
+  $('shops').innerHTML = data.map((x, i) => {
+    const u = x.active_until, forever = u >= '2099';
+    const status = !u ? 'بانتظار التفعيل' : forever ? 'شغال بدون انتهاء' : u < today ? `منتهي من ${dmy(u)}` : `شغال لغاية ${dmy(u)}`;
+    const add = forever ? '' : [[1, '+شهر'], [3, '+3 أشهر'], [12, '+سنة']].map(([m, t]) => `<button onclick="adminChange(${i},${m})">${t}</button>`).join('');
+    return `<div class="order"><b>${esc(x.name)}</b><span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span><div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">إيقاف</button>` : ''}</div></div>`;
+  }).join('') || 'ما في محلات.';
+}
+async function adminChange(i, months) {
+  say('');
+  const x = shopList[i];
+  const what = months ? `إضافة ${{ 1: 'شهر', 3: '3 أشهر', 12: 'سنة' }[months]} لمحل` : 'إيقاف محل';
+  if (!confirm(`متأكد؟ ${what} "${x.name}" (${x.owner_email})`)) return;
+  // نعطّل الأزرار عشان كبستين ورا بعض ما يضيفوا المدة مرتين
+  $('shops').querySelectorAll('button').forEach(b => b.disabled = true);
+  const { error } = months ? await db.rpc('admin_extend', { sid: x.shop_id, months }) : await db.rpc('admin_stop', { sid: x.shop_id });
+  await adminList();
+  if (error) say('ما انحفظ: ' + error.message);
+}
+document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); });
+$('back').onclick = () => { say(''); refresh(); };
 $('recheck').onclick = e => run(e.target, async () => ({}));
 $('join').onclick = e => {
   const code = $('invite').value.trim();
