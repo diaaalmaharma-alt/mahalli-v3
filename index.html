@@ -36,6 +36,14 @@ body.wide .card{max-width:600px}
   <input id="pass" type="password" placeholder="كلمة السر (8 خانات أو أكثر)" dir="ltr" autocomplete="current-password">
   <button id="login">دخول</button>
   <button id="signup" class="alt">إنشاء حساب جديد</button>
+  <button id="forgot" class="alt">نسيت كلمة السر؟</button>
+</section>
+<section id="recover" hidden>
+  <b>كلمة سر جديدة</b>
+  <input id="newpass" type="password" placeholder="كلمة السر الجديدة (8 خانات أو أكثر)" dir="ltr" autocomplete="new-password">
+  <input id="newpass2" type="password" placeholder="أعد كتابتها" dir="ltr" autocomplete="new-password">
+  <button id="setpass">حفظ كلمة السر</button>
+  <button class="alt out">إلغاء</button>
 </section>
 <section id="newshop" hidden>
   <b>شو اسم محلك؟</b>
@@ -88,15 +96,19 @@ body.wide .card{max-width:600px}
 <p id="msg" role="status"></p>
 </div>
 <script>
+// لازم نقرأ الرابط قبل ما مكتبة Supabase تمسح محتواه
+const startHash = location.hash, appUrl = location.origin + location.pathname;
+let recovering = startHash.includes('type=recovery');
 const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
-const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
+const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
 const money = v => v.toFixed(2) + ' د.أ';
 
 async function refresh() {
   const { data: { session } } = await db.auth.getSession();
   if (!session) return show('auth');
+  if (recovering) return show('recover');
   // الزر بس للترتيب. الحماية الحقيقية جوّا دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
@@ -147,8 +159,27 @@ $('login').onclick = e => run(e.target, () => db.auth.signInWithPassword(creds()
 $('signup').onclick = e => {
   if (creds().password.length < 8) return say('كلمة السر لازم 8 خانات أو أكثر.');
   run(e.target, async () => {
-    const res = await db.auth.signUp(creds());
+    const res = await db.auth.signUp({ ...creds(), options: { emailRedirectTo: appUrl } });
     if (!res.error && !res.data.session) say('افحص إيميلك واكبس رابط التأكيد، وبعدها ادخل. إذا عندك حساب من قبل، اكبس دخول.');
+    return res;
+  });
+};
+$('forgot').onclick = e => {
+  const { email } = creds();
+  if (!email) return say('اكتب إيميلك بالخانة فوق، وبعدها اكبس "نسيت كلمة السر".');
+  run(e.target, async () => {
+    const res = await db.auth.resetPasswordForEmail(email, { redirectTo: appUrl });
+    if (!res.error) say('إذا الإيميل مسجّل، رح يوصلك رابط. افحص البريد والـ Spam.');
+    return res;
+  });
+};
+$('setpass').onclick = e => {
+  const password = $('newpass').value;
+  if (password.length < 8) return say('كلمة السر لازم 8 خانات أو أكثر.');
+  if (password !== $('newpass2').value) return say('الكلمتين مش متطابقات.');
+  run(e.target, async () => {
+    const res = await db.auth.updateUser({ password });
+    if (!res.error) { recovering = false; $('newpass').value = $('newpass2').value = ''; say('تغيّرت كلمة السر ✅'); }
     return res;
   });
 };
@@ -413,7 +444,11 @@ $('join').onclick = e => {
 useCatalog(DEFAULTS);
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 // عند الخروج (حتى من تبويب تاني) نحمّل الصفحة من جديد عشان ما تضل بيانات الحساب السابق
-db.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') location.reload(); });
+db.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT') location.reload();
+  if (event === 'PASSWORD_RECOVERY') { recovering = true; show('recover'); }
+});
+if (startHash.includes('error_code=')) say('الرابط منتهي أو مستعمل. اطلب رابط جديد.');
 refresh();
 </script>
 </body>
