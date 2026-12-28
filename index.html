@@ -97,12 +97,26 @@ $('create').onclick = e => {
 };
 // أسعار تجريبية: [الاسم، السعر، القسم]
 const menu = [['قميص',0.75,'ملابس'],['بنطلون',1,'ملابس'],['بدلة',3,'ملابس'],['عباية',2,'ملابس'],
-  ['سجاد (بالمتر المربع)',1.25,'سجاد'],['مقعد كنب',4,'كنب'],['كنبة 3 مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
+  ['سجاد',1.25,'سجاد'],['مقعد كنب',4,'كنب'],['كنبة 3 مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
   ['غسيل سيارة صغيرة',3,'سيارات'],['غسيل جيب',4,'سيارات'],['غسيل VIP',8,'سيارات']];
-let shop, cat = 'ملابس', qty = {};
+let shop, cat = 'ملابس', qty = {}, carpets = {};
+const sizes = [[2,3],[3,4],[4,4],[4,5]];
+const rate = menu.find(m => m[2] === 'سجاد')[1];
+const carpetName = (l, w) => `سجادة ${l}×${w}`;
+function addCarpet(l, w, n = 1) {
+  const key = l + 'x' + w, count = (carpets[key]?.qty || 0) + n;
+  if (count > 0) carpets[key] = { l, w, qty: count }; else delete carpets[key];
+  draw();
+}
+function addCustom() {
+  const l = round(+$('len').value), w = round(+$('wid').value);
+  if (!(l > 0 && w > 0)) return say('اكتب طول وعرض السجادة.');
+  say(''); addCarpet(l, w);
+}
 const round = v => Math.round(v * 100) / 100;
 function bill() {
-  const items = menu.map(([name, price], i) => ({ name, price, qty: qty[i] || 0 })).filter(x => x.qty > 0);
+  const items = menu.map(([name, price], i) => ({ name, price, qty: qty[i] || 0 })).filter(x => x.qty > 0)
+    .concat(Object.values(carpets).map(c => ({ name: carpetName(c.l, c.w), price: round(c.l * c.w * rate), qty: c.qty, l: c.l, w: c.w })));
   const sub = round(items.reduce((a, x) => a + round(x.price * x.qty), 0));
   const discount = Math.min(sub, Math.max(0, round(+$('disc').value || 0)));
   const total = round(sub - discount);
@@ -111,7 +125,7 @@ function bill() {
 }
 function totals() {
   const b = bill();
-  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${x.name} × ${x.qty}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
+  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${x.name} × ${x.qty} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="إنقاص" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
     + (b.discount ? `<div class="sum"><span>خصم</span><span>${money(b.discount)}</span></div>` : '')
     + (b.paid ? `<div class="sum"><span>الباقي</span><span>${money(round(b.total - b.paid))}</span></div>` : '');
   $('total').textContent = money(b.total);
@@ -119,7 +133,9 @@ function totals() {
 function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
 function draw() {
   $('tabs').innerHTML = [...new Set(menu.map(m => m[2]))].map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()">${c}</button>`).join('');
-  $('items').innerHTML = menu.map(([n, p, c], i) => c !== cat ? '' : `<div class="item"><span>${n}<small>${money(p)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="الكمية" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
+  $('items').innerHTML = menu.map(([n, p, c], i) => c !== cat || c === 'سجاد' ? '' : `<div class="item"><span>${n}<small>${money(p)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="الكمية" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
+  if (cat === 'سجاد') $('items').innerHTML = sizes.map(([l, w]) => `<div class="item"><span>${carpetName(l, w)}<small>${money(round(l * w * rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">+ أضف</button></span></div>`).join('')
+    + `<b>قياس تاني (بالمتر)</b><div class="item"><input id="len" type="number" min="0" step="any" placeholder="الطول"><input id="wid" type="number" min="0" step="any" placeholder="العرض"><button onclick="addCustom()">أضف</button></div>`;
   totals();
 }
 $('disc').oninput = $('paid').oninput = totals;
@@ -137,7 +153,7 @@ $('save').onclick = async () => {
         `المجموع: ${money(b.total)}`, `المدفوع: ${money(b.paid)}`, `الباقي: ${money(round(b.total - b.paid))}`].join('\n');
       $('wa').href = 'https://wa.me/' + phone.replace(/^0/, '962') + '?text=' + encodeURIComponent(text);
       $('wa').hidden = false;
-      qty = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
+      qty = {}; carpets = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
       draw(); say(`انحفظ الطلب رقم ${data.id} ✅`);
     }
   } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
