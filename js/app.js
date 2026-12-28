@@ -1,4 +1,4 @@
-const APP_VERSION = '2';
+const APP_VERSION = '3';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -272,7 +272,7 @@ function card(o) {
   const ready = t('ready_message', { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
   return `<div class="order${late ? ' late' : ''}"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
     ${searching ? `<small>${t('status_' + o.status)}</small>` : ''}
-    <span dir="ltr">${esc(o.customer_phone)}</span><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
+    <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><a class="call" href="tel:+${intl(o.customer_phone)}">${t('call')}</a></div><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
     ${open ? `<label class="due">${late ? t('late') + ' ' : ''}${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>`
       : o.due_date ? `<span>${t('due_date')}: ${dmy(o.due_date)}</span>` : ''}
     <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? t('remaining_amount', { amount: money(rest) }) : t('paid_full')}</span></div>
@@ -378,6 +378,25 @@ async function adminChange(i, months) {
   await adminList();
   if (error) fail('fail_save_change', error);
 }
+
+/* ===== زر Enter و"التالي" في كيبورد الهاتف: ينتقل للخانة التالية ولا يحفظ ===== */
+const fields = () => [...document.querySelectorAll('section:not([hidden]) :is(input, select)')].filter(el => el.offsetParent && !el.disabled);
+function nextOnEnter(event) {
+  const el = event.target;
+  if (event.key !== 'Enter' || event.isComposing || !el.matches('input, select')) return;
+  event.preventDefault();
+  if (el.id === 'pass') return $('login').click(); // الاستثناء الوحيد: الدخول
+  if (el.id === 'search') { clearTimeout(timer); el.blur(); return load(); }
+  const index = fields().indexOf(el);
+  el.blur(); // قد يعيد رسم الأصناف بعد تغيير الكمية، لذلك نبحث عن الخانة من جديد
+  const next = fields()[index + 1];
+  if (next) { next.focus(); if (next.type === 'number') next.select(); }
+}
+document.addEventListener('keydown', nextOnEnter);
+// يحدد شكل زر الإدخال في كيبورد الهاتف
+document.addEventListener('focusin', ({ target: el }) => {
+  if (el.matches('input')) el.enterKeyHint = el.id === 'pass' ? 'go' : el.id === 'search' ? 'search' : fields().at(-1) === el ? 'done' : 'next';
+});
 
 /* ===== التشغيل ===== */
 for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);

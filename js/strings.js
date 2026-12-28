@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '2';
+const STRINGS_VERSION = '3';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -71,6 +71,7 @@ const STRINGS = {
     no_results: 'لا توجد نتائج.',
     late: 'متأخر!',
     paid_full: 'مدفوع ✅',
+    call: '📞 اتصال',
     remaining_amount: 'المتبقي {amount}',
     receive_rest: 'استلام المبلغ المتبقي',
     mark_ready: 'أصبح جاهزاً',
