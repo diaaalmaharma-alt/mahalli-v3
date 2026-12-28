@@ -120,6 +120,9 @@ function addCustom() {
   say(''); addCarpet(l, w);
 }
 const round = v => Math.round(v * 100) / 100;
+// أرقام فقط (حتى لو انكتبت بالعربي)، وبعدها صيغة واتساب الدولية 9627XXXXXXXX
+const digits = t => t.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\D/g, '');
+const intl = p => digits(p).replace(/^00/, '').replace(/^0/, '962').replace(/^9620/, '962').replace(/^(7\d{8})$/, '962$1');
 function bill() {
   const items = menu.map(([name, price], i) => ({ name, price, qty: qty[i] || 0 })).filter(x => x.qty > 0)
     .concat(Object.values(carpets).map(c => ({ name: carpetName(c.l, c.w), price: round(c.l * c.w * rate), qty: c.qty, l: c.l, w: c.w })));
@@ -146,7 +149,7 @@ function draw() {
 }
 $('disc').oninput = $('paid').oninput = totals;
 $('save').onclick = async () => {
-  const name = $('cname').value.trim(), phone = $('cphone').value.replace(/\D/g, ''), b = bill();
+  const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill();
   say('');
   if (!name || phone.length < 9) return say('اكتب اسم الزبون ورقم موبايله.');
   if (!b.items.length) return say('اختر خدمة أو قطعة.');
@@ -157,7 +160,7 @@ $('save').onclick = async () => {
     else {
       const text = [shop.shops.name, `وصل طلب رقم ${data.id}`, `الزبون: ${name}`, ...b.items.map(x => `${x.name} × ${x.qty}`),
         `المجموع: ${money(b.total)}`, `المدفوع: ${money(b.paid)}`, `الباقي: ${money(round(b.total - b.paid))}`].join('\n');
-      $('wa').href = 'https://wa.me/' + phone.replace(/^0/, '962') + '?text=' + encodeURIComponent(text);
+      $('wa').href = wa(phone, text);
       $('wa').hidden = false;
       qty = {}; carpets = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
       draw(); say(`انحفظ الطلب رقم ${data.id} ✅`);
@@ -168,7 +171,7 @@ $('save').onclick = async () => {
 const states = { received: 'قيد العمل', ready: 'جاهز', delivered: 'تم التسليم' };
 let filter = 'received', orders = [];
 const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const wa = (phone, text) => 'https://wa.me/' + phone.replace(/^0/, '962') + '?text=' + encodeURIComponent(text);
+const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
 function view(name) {
   say('');
   $('newview').hidden = name !== 'new'; $('ordersview').hidden = name !== 'orders';
