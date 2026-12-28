@@ -233,16 +233,23 @@ const loose = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/
 async function load() {
   const mine = ++latest, term = $('search').value.trim();
   $('list').textContent = 'جاري التحميل...';
-  let query = db.from('orders').select('*').eq('shop_id', shop.shop_id);
+  const base = () => db.from('orders').select('*').eq('shop_id', shop.shop_id);
+  const top = q => q.order('id', { ascending: false }).limit(100);
   const num = digits(term);
+  let query = base(), exact = null; // exact: الطلب اللي رقمه مطابق، بيطلع أول
   if (!term) query = query.eq('status', filter);
   else if (/^#?[0-9٠-٩\s+-]+$/.test(term) && num) {
-    // رقم: قصير أو مع # يعني رقم طلب، وأطول من هيك موبايل أو رقم طلب
-    const phone = num.replace(/^00/, '').replace(/^962/, '').replace(/^0/, '') || num;
-    if (term.startsWith('#') || num.length < 4) query = query.eq('id', num);
-    else query = query.or((num.length < 16 ? `id.eq.${num},` : '') + `customer_phone.like.*${phone}*`);
+    // # أو خانة وحدة: رقم طلب بس. خانتين أو 3: رقم طلب أو آخر الموبايل. أكتر: رقم طلب أو أي جزء من الموبايل
+    if (term.startsWith('#') || num.length < 2) query = query.eq('id', num);
+    else {
+      const phone = num.replace(/^00/, '').replace(/^962/, '').replace(/^0/, '') || num;
+      query = query.like('customer_phone', num.length < 4 ? `%${num}` : `%${phone}%`);
+      if (num.length < 16) exact = base().eq('id', num);
+    }
   } else query = query.filter('customer_name', 'imatch', loose(term));
-  const { data, error } = await query.order('id', { ascending: false }).limit(100);
+  const [main, first] = await Promise.all([top(query), exact && top(exact)]);
+  const error = main.error || first?.error;
+  const data = error ? [] : [...(first?.data || []), ...main.data.filter(o => !first?.data.some(f => f.id === o.id))];
   if (mine !== latest) return; // وصلت نتيجة أقدم من آخر بحث
   if (error) { $('list').textContent = ''; return say('تعذر تحميل الطلبات: ' + error.message); }
   searching = term; orders = data; list();
