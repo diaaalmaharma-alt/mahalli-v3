@@ -194,6 +194,8 @@ function list() {
   }).join('') || 'ما في طلبات هون.';
 }
 async function change(id, patch) {
+  const q = 'paid' in patch ? 'متأكد إنك استلمت الباقي' : patch.status === 'delivered' ? 'متأكد إنك سلّمت الطلب للزبون' : '';
+  if (q && !confirm(`${q}؟ (طلب رقم ${id})`)) return;
   say('');
   const { error } = await db.from('orders').update(patch).eq('id', id).select('id').single();
   if (error) return say('ما انحفظ التعديل: ' + error.message);
