@@ -23,7 +23,7 @@ body.wide .card{max-width:600px}
 .item,.sum{display:flex;justify-content:space-between;align-items:center;gap:8px}.item{border:1px solid #e2e8f0;border-radius:14px;padding:10px}.item small{display:block;color:#059669;font-weight:700}
 .qty{display:flex;gap:4px}.qty button{min-width:40px;padding:6px 12px;white-space:nowrap}
 .nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.nav .off{background:#f1f5f9;color:#0f172a}
-#newview,#ordersview,#pricesview{display:grid;gap:12px}.edit{display:grid;grid-template-columns:1fr 90px 44px;gap:6px}.edit.size{grid-template-columns:1fr 1fr 44px}.edit input{padding:9px}.edit button{padding:6px}.order{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:6px}.order a{text-align:center;font-weight:700;color:#047857}.qty input{width:64px;padding:6px;text-align:center}
+#newview,#ordersview,#pricesview{display:grid;gap:12px}.edit{display:grid;grid-template-columns:1fr 90px 44px;gap:6px}.edit.size{grid-template-columns:1fr 1fr 44px}.edit input{padding:9px}.edit button{padding:6px}.order{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:6px}.order a{text-align:center;font-weight:700;color:#047857}.order.late{border:2px solid #dc2626;background:#fef2f2}.late .due{color:#b91c1c;font-weight:900}.due input{width:auto;padding:6px}.qty input{width:64px;padding:6px;text-align:center}
 #bill{background:#0f172a;color:#fff;border-radius:16px;padding:14px}#total{color:#34d399;font-size:26px}
 #wa{display:block;text-align:center;padding:13px;border-radius:12px;background:#25d366;color:#052e16;font-weight:900;text-decoration:none}
 </style>
@@ -54,6 +54,8 @@ body.wide .card{max-width:600px}
   <div id="bill"><div id="lines"></div><div class="sum"><b>المجموع</b><b id="total"></b></div></div>
   <input id="disc" type="number" min="0" step="0.25" placeholder="خصم (د.أ)">
   <input id="paid" type="number" min="0" step="0.25" placeholder="المدفوع هلأ أو العربون (د.أ)">
+  <label for="due">موعد التسليم</label>
+  <input id="due" type="date">
   <button id="save">حفظ الطلب</button>
   <a id="wa" target="_blank" rel="noopener" hidden>إرسال الوصل على واتساب</a>
   </div>
@@ -170,22 +172,30 @@ function draw() {
   totals();
 }
 $('disc').oninput = $('paid').oninput = totals;
+// التاريخ بتوقيت الجهاز بصيغة YYYY-MM-DD
+const day = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('en-CA'); };
+const dmy = d => d.split('-').reverse().join('/');
+let dueChanged = false;
+function resetDue() { dueChanged = false; $('due').min = day(); $('due').value = day(2); }
+$('due').onchange = () => dueChanged = true;
+resetDue();
 $('save').onclick = async () => {
-  const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill();
+  const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill(), due = $('due').value;
   say('');
   if (!name || phone.length < 9) return say('اكتب اسم الزبون ورقم موبايله.');
   if (!b.items.length) return say('اختر خدمة أو قطعة.');
+  if (!due || due < day()) return say('اختر موعد تسليم من اليوم وطالع.');
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, ...b }).select('id').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, ...b }).select('id').single();
     if (error) say('ما انحفظ الطلب: ' + error.message);
     else {
       const text = [shop.shops.name, `وصل طلب رقم ${data.id}`, `الزبون: ${name}`, ...b.items.map(x => `${x.name} × ${x.qty}`),
-        `المجموع: ${money(b.total)}`, `المدفوع: ${money(b.paid)}`, `الباقي: ${money(round(b.total - b.paid))}`].join('\n');
+        `المجموع: ${money(b.total)}`, `المدفوع: ${money(b.paid)}`, `الباقي: ${money(round(b.total - b.paid))}`, `موعد التسليم: ${dmy(due)}`].join('\n');
       $('wa').href = wa(phone, text);
       $('wa').hidden = false;
       qty = {}; carpets = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
-      draw(); say(`انحفظ الطلب رقم ${data.id} ✅`);
+      resetDue(); draw(); say(`انحفظ الطلب رقم ${data.id} ✅`);
     }
   } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
   $('save').disabled = false;
@@ -200,6 +210,7 @@ function view(name) {
     $(v + 'view').hidden = v !== name;
     $('nav' + v).className = v === name ? '' : 'off';
   }
+  if (name === 'new' && !dueChanged) resetDue();
   if (name === 'orders') load();
   if (name === 'prices') { draft = structuredClone(catalog); editor(); }
 }
@@ -260,9 +271,12 @@ function list() {
   $('filters').hidden = !!searching;
   $('list').innerHTML = orders.filter(o => searching || o.status === filter).map(o => {
     const rest = round(o.total - o.paid);
-    return `<div class="order"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
+    const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
+    return `<div class="order${late ? ' late' : ''}"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
     ${searching ? `<small>${states[o.status]}</small>` : ''}
     <span dir="ltr">${esc(o.customer_phone)}</span><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
+    ${open ? `<label class="due">${late ? 'متأخر! ' : ''}موعد التسليم: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>`
+      : o.due_date ? `<span>موعد التسليم: ${dmy(o.due_date)}</span>` : ''}
     <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? 'الباقي ' + money(rest) : 'مدفوع ✅'}</span></div>
     ${rest > 0 ? `<button class="alt" onclick="change(${o.id},{paid:${+o.total}})">استلمت الباقي</button>` : ''}
     ${o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">صار جاهز</button>` : ''}
