@@ -57,7 +57,7 @@ body.wide .card{max-width:600px}
   <button id="save">حفظ الطلب</button>
   <a id="wa" target="_blank" rel="noopener" hidden>إرسال الوصل على واتساب</a>
   </div>
-  <div id="ordersview" hidden><div class="tabs" id="filters" style="grid-template-columns:repeat(3,1fr)"></div><div id="list" style="display:grid;gap:8px"></div></div>
+  <div id="ordersview" hidden><input id="search" type="search" placeholder="ابحث بالاسم أو الموبايل أو رقم الطلب"><div class="tabs" id="filters" style="grid-template-columns:repeat(3,1fr)"></div><div id="list" style="display:grid;gap:8px"></div></div>
   <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices">حفظ الأسعار</button></div>
   <button class="alt out">خروج</button>
 </section>
@@ -227,23 +227,38 @@ $('saveprices').onclick = async () => {
   } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
   $('saveprices').disabled = false;
 };
+let searching = '', latest = 0, timer;
 async function load() {
+  const mine = ++latest, term = $('search').value.trim();
   $('list').textContent = 'جاري التحميل...';
-  const { data, error } = await db.from('orders').select('*').eq('shop_id', shop.shop_id).eq('status', filter).order('id', { ascending: false }).limit(100);
+  let query = db.from('orders').select('*').eq('shop_id', shop.shop_id);
+  const num = digits(term);
+  if (!term) query = query.eq('status', filter);
+  else if (/^#?[0-9٠-٩\s+-]+$/.test(term) && num) {
+    // رقم: قصير أو مع # يعني رقم طلب، وأطول من هيك موبايل أو رقم طلب
+    const phone = num.replace(/^00/, '').replace(/^962/, '').replace(/^0/, '') || num;
+    if (term.startsWith('#') || num.length < 4) query = query.eq('id', num);
+    else query = query.or((num.length < 16 ? `id.eq.${num},` : '') + `customer_phone.like.*${phone}*`);
+  } else query = query.ilike('customer_name', '%' + term.replace(/\*/g, '').replace(/[\\%_]/g, '\\$&') + '%');
+  const { data, error } = await query.order('id', { ascending: false }).limit(100);
+  if (mine !== latest) return; // وصلت نتيجة أقدم من آخر بحث
   if (error) { $('list').textContent = ''; return say('تعذر تحميل الطلبات: ' + error.message); }
-  orders = data; list();
+  searching = term; orders = data; list();
 }
+$('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
 function list() {
   $('filters').innerHTML = Object.entries(states).map(([k, v]) => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${v}</button>`).join('');
-  $('list').innerHTML = orders.filter(o => o.status === filter).map(o => {
+  $('filters').hidden = !!searching;
+  $('list').innerHTML = orders.filter(o => searching || o.status === filter).map(o => {
     const rest = round(o.total - o.paid);
     return `<div class="order"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
+    ${searching ? `<small>${states[o.status]}</small>` : ''}
     <span dir="ltr">${esc(o.customer_phone)}</span><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
     <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? 'الباقي ' + money(rest) : 'مدفوع ✅'}</span></div>
     ${rest > 0 ? `<button class="alt" onclick="change(${o.id},{paid:${+o.total}})">استلمت الباقي</button>` : ''}
     ${o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">صار جاهز</button>` : ''}
     ${o.status === 'ready' ? `<a target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, `${shop.shops.name}: طلبك رقم ${o.id} جاهز للاستلام.${rest > 0 ? ' الباقي ' + money(rest) : ''}`))}">بلّغ الزبون على واتساب</a><button onclick="change(${o.id},{status:'delivered'})">تسليم للزبون</button>` : ''}</div>`;
-  }).join('') || 'ما في طلبات هون.';
+  }).join('') || (searching ? 'ما لقينا إشي.' : 'ما في طلبات هون.');
 }
 async function change(id, patch) {
   const q = 'paid' in patch ? 'متأكد إنك استلمت الباقي' : patch.status === 'delivered' ? 'متأكد إنك سلّمت الطلب للزبون' : '';
