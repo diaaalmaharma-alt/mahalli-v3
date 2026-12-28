@@ -21,7 +21,9 @@ button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
 body.wide .card{max-width:600px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{background:#f1f5f9;color:#0f172a;padding:9px 2px;font-size:13px}.tabs .on{background:#059669;color:#fff}
 .item,.sum{display:flex;justify-content:space-between;align-items:center;gap:8px}.item{border:1px solid #e2e8f0;border-radius:14px;padding:10px}.item small{display:block;color:#059669;font-weight:700}
-.qty{display:flex;gap:4px}.qty button{width:40px;padding:6px}.qty input{width:64px;padding:6px;text-align:center}
+.qty{display:flex;gap:4px}.qty button{min-width:40px;padding:6px 12px;white-space:nowrap}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nav .off{background:#f1f5f9;color:#0f172a}
+#newview,#ordersview{display:grid;gap:12px}.order{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:6px}.order a{text-align:center;font-weight:700;color:#047857}.qty input{width:64px;padding:6px;text-align:center}
 #bill{background:#0f172a;color:#fff;border-radius:16px;padding:14px}#total{color:#34d399;font-size:26px}
 #wa{display:block;text-align:center;padding:13px;border-radius:12px;background:#25d366;color:#052e16;font-weight:900;text-decoration:none}
 </style>
@@ -43,6 +45,8 @@ body.wide .card{max-width:600px}
 </section>
 <section id="home" hidden>
   <h2 id="title"></h2>
+  <div class="nav"><button id="navnew">طلب جديد</button><button id="navorders" class="off">الطلبات</button></div>
+  <div id="newview">
   <input id="cname" placeholder="اسم الزبون">
   <input id="cphone" type="tel" placeholder="رقم الموبايل 07XXXXXXXX" dir="ltr">
   <div class="tabs" id="tabs"></div>
@@ -52,6 +56,8 @@ body.wide .card{max-width:600px}
   <input id="paid" type="number" min="0" step="0.25" placeholder="المدفوع هلأ أو العربون (د.أ)">
   <button id="save">حفظ الطلب</button>
   <a id="wa" target="_blank" rel="noopener" hidden>إرسال الوصل على واتساب</a>
+  </div>
+  <div id="ordersview" hidden><div class="tabs" id="filters" style="grid-template-columns:repeat(3,1fr)"></div><div id="list" style="display:grid;gap:8px"></div></div>
   <button class="alt out">خروج</button>
 </section>
 <p id="msg" role="status"></p>
@@ -159,6 +165,42 @@ $('save').onclick = async () => {
   } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
   $('save').disabled = false;
 };
+const states = { received: 'قيد العمل', ready: 'جاهز', delivered: 'تم التسليم' };
+let filter = 'received', orders = [];
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const wa = (phone, text) => 'https://wa.me/' + phone.replace(/^0/, '962') + '?text=' + encodeURIComponent(text);
+function view(name) {
+  say('');
+  $('newview').hidden = name !== 'new'; $('ordersview').hidden = name !== 'orders';
+  $('navnew').className = name === 'new' ? '' : 'off'; $('navorders').className = name === 'orders' ? '' : 'off';
+  if (name === 'orders') load();
+}
+async function load() {
+  $('list').textContent = 'جاري التحميل...';
+  const { data, error } = await db.from('orders').select('*').eq('shop_id', shop.shop_id).eq('status', filter).order('id', { ascending: false }).limit(100);
+  if (error) { $('list').textContent = ''; return say('تعذر تحميل الطلبات: ' + error.message); }
+  orders = data; list();
+}
+function list() {
+  $('filters').innerHTML = Object.entries(states).map(([k, v]) => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${v}</button>`).join('');
+  $('list').innerHTML = orders.filter(o => o.status === filter).map(o => {
+    const rest = round(o.total - o.paid);
+    return `<div class="order"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
+    <span dir="ltr">${esc(o.customer_phone)}</span><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
+    <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? 'الباقي ' + money(rest) : 'مدفوع ✅'}</span></div>
+    ${rest > 0 ? `<button class="alt" onclick="change(${o.id},{paid:${+o.total}})">استلمت الباقي</button>` : ''}
+    ${o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">صار جاهز</button>` : ''}
+    ${o.status === 'ready' ? `<a target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, `${shop.shops.name}: طلبك رقم ${o.id} جاهز للاستلام.${rest > 0 ? ' الباقي ' + money(rest) : ''}`))}">بلّغ الزبون على واتساب</a><button onclick="change(${o.id},{status:'delivered'})">تسليم للزبون</button>` : ''}</div>`;
+  }).join('') || 'ما في طلبات هون.';
+}
+async function change(id, patch) {
+  say('');
+  const { error } = await db.from('orders').update(patch).eq('id', id).select('id').single();
+  if (error) return say('ما انحفظ التعديل: ' + error.message);
+  load();
+}
+$('navnew').onclick = () => view('new');
+$('navorders').onclick = () => view('orders');
 draw();
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 refresh();
