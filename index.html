@@ -228,6 +228,8 @@ $('saveprices').onclick = async () => {
   $('saveprices').disabled = false;
 };
 let searching = '', latest = 0, timer;
+// نمط بحث للأسماء: ما بيفرّق بين ا أ إ آ، ولا ة ه، ولا ى ي
+const loose = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/g, '[اأإآ]').replace(/[ةه]/g, '[ةه]').replace(/[ىي]/g, '[ىي]');
 async function load() {
   const mine = ++latest, term = $('search').value.trim();
   $('list').textContent = 'جاري التحميل...';
@@ -239,7 +241,7 @@ async function load() {
     const phone = num.replace(/^00/, '').replace(/^962/, '').replace(/^0/, '') || num;
     if (term.startsWith('#') || num.length < 4) query = query.eq('id', num);
     else query = query.or((num.length < 16 ? `id.eq.${num},` : '') + `customer_phone.like.*${phone}*`);
-  } else query = query.ilike('customer_name', '%' + term.replace(/\*/g, '').replace(/[\\%_]/g, '\\$&') + '%');
+  } else query = query.filter('customer_name', 'imatch', loose(term));
   const { data, error } = await query.order('id', { ascending: false }).limit(100);
   if (mine !== latest) return; // وصلت نتيجة أقدم من آخر بحث
   if (error) { $('list').textContent = ''; return say('تعذر تحميل الطلبات: ' + error.message); }
