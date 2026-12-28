@@ -1,0 +1,396 @@
+const APP_VERSION = '2';
+// إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
+(() => {
+  const page = document.querySelector('meta[name="app-version"]')?.content;
+  const css = getComputedStyle(document.documentElement).getPropertyValue('--v').replace(/["'\s]/g, '');
+  if (page === APP_VERSION && STRINGS_VERSION === APP_VERSION && css === APP_VERSION) return;
+  const key = 'reload-' + APP_VERSION + '-' + page;
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1');
+    location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+  } else document.getElementById('msg').textContent = 'يجري تحديث التطبيق. أعد فتح الصفحة بعد دقائق.';
+  throw new Error('version mismatch');
+})();
+
+// لازم نقرأ الرابط قبل أن تمسح مكتبة Supabase محتواه
+const startHash = location.hash, appUrl = location.origin + location.pathname;
+let recovering = startHash.includes('type=recovery');
+const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
+
+/* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
+const ROLE_PERMISSIONS = {
+  owner: ['createOrder', 'viewOrders', 'editPrices', 'viewReport', 'manageStaff', 'inviteStaff'],
+  staff: ['createOrder', 'viewOrders']
+};
+const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff'];
+const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
+const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', report: 'viewReport', staff: 'manageStaff' };
+
+/* ===== البيانات الافتراضية ===== */
+// معرّفات الأقسام محفوظة في قاعدة البيانات، فلا تتغير. التسمية المعروضة من ملف النصوص
+const CARPETS = 'سجاد';
+const CATEGORIES = { 'ملابس': 'cat_clothes', [CARPETS]: 'cat_carpets', 'كنب': 'cat_sofas', 'سيارات': 'cat_cars' };
+const catName = id => t(CATEGORIES[id]);
+// أسعار تجريبية للمحل الذي لم يحفظ أسعاره بعد
+const DEFAULTS = {
+  items: [['قميص',0.75,'ملابس'],['بنطلون',1,'ملابس'],['بدلة',3,'ملابس'],['عباءة',2,'ملابس'],
+    ['مقعد كنب',4,'كنب'],['كنبة ثلاثة مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
+    ['غسيل سيارة صغيرة',3,'سيارات'],['غسيل سيارة دفع رباعي',4,'سيارات'],['غسيل VIP',8,'سيارات']].map(([name, price, cat]) => ({ name, price, cat })),
+  rate: 1.25, // سعر متر السجاد
+  sizes: [[2,3],[3,4],[4,4],[4,5]]
+};
+
+/* ===== أدوات ===== */
+const $ = id => document.getElementById(id);
+const say = text => $('msg').textContent = text;
+const fail = (key, error) => say(t(key, { reason: errText(error) }));
+const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
+const round = v => Math.round(v * 100) / 100;
+const money = v => v.toFixed(2) + ' ' + t('currency');
+const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// التاريخ بتوقيت الجهاز بصيغة YYYY-MM-DD
+const day = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('en-CA'); };
+const ammanToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Amman' });
+const dmy = d => d.split('-').reverse().join('/');
+// أرقام فقط (حتى لو كُتبت بالعربية)، وبعدها صيغة واتساب الدولية 9627XXXXXXXX
+const digits = v => v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\D/g, '');
+const intl = p => digits(p).replace(/^00/, '').replace(/^0/, '962').replace(/^9620/, '962').replace(/^(7\d{8})$/, '962$1');
+const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
+function translatePage() {
+  document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
+  document.querySelectorAll('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
+  document.title = t('app_title');
+}
+
+/* ===== الحساب والمحل ===== */
+let shop, cat = 'ملابس', qty = {}, carpets = {}, catalog, draft;
+
+async function refresh() {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return show('auth');
+  if (recovering) return show('recover');
+  // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
+  const admin = (await db.rpc('is_admin')).data === true;
+  document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until)').maybeSingle();
+  if (error) return fail('fail_shop', error);
+  if (!data) return show('newshop');
+  const until = data.shops.active_until;
+  if (!until) { $('pendingname').textContent = data.shops.name; return show('pending'); }
+  const prices = await db.from('catalogs').select('data').eq('shop_id', data.shop_id).maybeSingle();
+  // إذا تعذرت قراءة الأسعار نتوقف، حتى لا يُحسب طلب بأسعار خاطئة
+  if (prices.error) return fail('fail_prices', prices.error);
+  const days = Math.round((Date.parse(until) - Date.parse(ammanToday())) / 86400000);
+  shop = { ...data, days, expired: days < 0 };
+  useCatalog(prices.data ? prices.data.data : DEFAULTS);
+  $('title').textContent = shop.shops.name;
+  show('home');
+  applyPermissions();
+}
+
+function applyPermissions() {
+  for (const [name, action] of Object.entries(VIEWS)) $('nav' + name).hidden = !can(action);
+  $('newcode').hidden = !can('inviteStaff');
+  $('banner').hidden = !(shop.expired || (shop.role === 'owner' && shop.days <= 7));
+  $('banner').textContent = shop.expired ? t('banner_expired') : shop.days === 0 ? t('banner_last_day') : t('banner_days', { days: shop.days });
+  if (!can('createOrder')) view('orders');
+}
+
+async function run(btn, action) {
+  btn.disabled = true; say('');
+  try {
+    const { error } = await action();
+    if (error) fail('error', error);
+    else await refresh();
+  } catch (e) { say(t('offline')); }
+  btn.disabled = false;
+}
+
+function view(name) {
+  say('');
+  for (const v of Object.keys(VIEWS)) {
+    $(v + 'view').hidden = v !== name;
+    $('nav' + v).className = v === name ? '' : 'off';
+  }
+  if (name === 'new' && !dueChanged) resetDue();
+  if (name === 'orders') load();
+  if (name === 'report') report();
+  if (name === 'staff') { $('codebox').hidden = true; staffList(); }
+  if (name === 'prices') { draft = structuredClone(catalog); editor(); }
+}
+
+const creds = () => ({ email: $('email').value.trim(), password: $('pass').value });
+$('login').onclick = e => run(e.target, () => db.auth.signInWithPassword(creds()));
+$('signup').onclick = e => {
+  if (creds().password.length < 8) return say(t('password_short'));
+  run(e.target, async () => {
+    const res = await db.auth.signUp({ ...creds(), options: { emailRedirectTo: appUrl } });
+    if (!res.error && !res.data.session) say(t('check_email_confirm'));
+    return res;
+  });
+};
+$('forgot').onclick = e => {
+  const { email } = creds();
+  if (!email) return say(t('reset_needs_email'));
+  run(e.target, async () => {
+    const res = await db.auth.resetPasswordForEmail(email, { redirectTo: appUrl });
+    if (!res.error) say(t('reset_sent'));
+    return res;
+  });
+};
+$('setpass').onclick = e => {
+  const password = $('newpass').value;
+  if (password.length < 8) return say(t('password_short'));
+  if (password !== $('newpass2').value) return say(t('password_mismatch'));
+  run(e.target, async () => {
+    const res = await db.auth.updateUser({ password });
+    if (!res.error) { recovering = false; $('newpass').value = $('newpass2').value = ''; say(t('password_changed')); }
+    return res;
+  });
+};
+$('create').onclick = e => {
+  const name = $('shopname').value.trim();
+  if (!name) return say(t('need_shop_name'));
+  run(e.target, () => db.rpc('create_shop', { shop_name: name }));
+};
+$('join').onclick = e => {
+  const code = $('invite').value.trim();
+  if (!code) return say(t('need_code'));
+  run(e.target, () => db.rpc('join_shop', { invite_code: code }));
+};
+$('recheck').onclick = e => run(e.target, async () => ({}));
+
+/* ===== الطلب الجديد ===== */
+function useCatalog(c) {
+  catalog = {
+    items: c.items.map(x => ({ name: String(x.name), price: +x.price, cat: String(x.cat) })),
+    rate: +c.rate,
+    sizes: c.sizes.map(([l, w]) => [+l, +w])
+  };
+  qty = {}; carpets = {};
+  draw();
+}
+const carpetName = (l, w) => t('carpet_name', { l, w });
+function addCarpet(l, w, n = 1) {
+  const key = l + 'x' + w, count = (carpets[key]?.qty || 0) + n;
+  if (count > 0) carpets[key] = { l, w, qty: count }; else delete carpets[key];
+  draw();
+}
+function addCustom() {
+  const l = round(+$('len').value), w = round(+$('wid').value);
+  if (!(l > 0 && w > 0)) return say(t('need_carpet_size'));
+  say(''); addCarpet(l, w);
+}
+function bill() {
+  const items = catalog.items.map(({ name, price }, i) => ({ name, price, qty: qty[i] || 0 })).filter(x => x.qty > 0)
+    .concat(Object.values(carpets).map(c => ({ name: carpetName(c.l, c.w), price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })));
+  const sub = round(items.reduce((a, x) => a + round(x.price * x.qty), 0));
+  const discount = Math.min(sub, Math.max(0, round(+$('disc').value || 0)));
+  const total = round(sub - discount);
+  const paid = Math.min(total, Math.max(0, round(+$('paid').value || 0)));
+  return { items, discount, total, paid };
+}
+function totals() {
+  const b = bill();
+  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${esc(x.name)} × ${x.qty} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="${t('decrease')}" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
+    + (b.discount ? `<div class="sum"><span>${t('discount')}</span><span>${money(b.discount)}</span></div>` : '')
+    + (b.paid ? `<div class="sum"><span>${t('remaining')}</span><span>${money(round(b.total - b.paid))}</span></div>` : '');
+  $('total').textContent = money(b.total);
+}
+function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
+function draw() {
+  $('tabs').innerHTML = Object.keys(CATEGORIES).map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()">${catName(c)}</button>`).join('');
+  $('items').innerHTML = catalog.items.map(({ name, price, cat: c }, i) => c !== cat ? '' : `<div class="item"><span>${esc(name)}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
+  if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">${t('add')}</button></span></div>`).join('')
+    + `<b>${t('custom_size')}</b><div class="item"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
+  totals();
+}
+$('disc').oninput = $('paid').oninput = totals;
+let dueChanged = false;
+function resetDue() { dueChanged = false; $('due').min = day(); $('due').value = day(2); }
+$('due').onchange = () => dueChanged = true;
+$('save').onclick = async () => {
+  const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill(), due = $('due').value;
+  say('');
+  if (!name || phone.length < 9) return say(t('need_customer'));
+  if (!b.items.length) return say(t('need_items'));
+  if (!due || due < day()) return say(t('need_due'));
+  $('save').disabled = true;
+  try {
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, ...b }).select('id').single();
+    if (error) fail('fail_save_order', error);
+    else {
+      $('wa').href = wa(phone, t('receipt', { shop: shop.shops.name, id: data.id, name, items: b.items.map(x => `${x.name} × ${x.qty}`).join('\n'),
+        total: money(b.total), paid: money(b.paid), rest: money(round(b.total - b.paid)), due: dmy(due) }));
+      $('wa').hidden = false;
+      qty = {}; carpets = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
+      $('method').value = 'cash'; resetDue(); draw(); say(t('order_saved', { id: data.id }));
+    }
+  } catch (e) { say(t('offline')); }
+  $('save').disabled = false;
+};
+
+/* ===== الطلبات ===== */
+const STATUSES = ['received', 'ready', 'delivered'];
+let filter = 'received', orders = [], searching = '', latest = 0, timer;
+// نمط بحث للأسماء: لا يفرّق بين ا أ إ آ، ولا ة ه، ولا ى ي
+const loose = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/g, '[اأإآ]').replace(/[ةه]/g, '[ةه]').replace(/[ىي]/g, '[ىي]');
+async function load() {
+  const mine = ++latest, term = $('search').value.trim();
+  $('list').textContent = t('loading');
+  const base = () => db.from('orders').select('*').eq('shop_id', shop.shop_id);
+  const top = q => q.order('id', { ascending: false }).limit(100);
+  const num = digits(term);
+  let query = base(), exact = null; // exact: الطلب المطابق رقمه، يظهر أولاً
+  if (!term) query = query.eq('status', filter);
+  else if (/^#?[0-9٠-٩\s+-]+$/.test(term) && num) {
+    // # أو خانة واحدة: رقم طلب فقط. خانتان أو 3: رقم طلب أو آخر الهاتف. أكثر: رقم طلب أو أي جزء من الهاتف
+    if (term.startsWith('#') || num.length < 2) query = query.eq('id', num);
+    else {
+      const phone = num.replace(/^00/, '').replace(/^962/, '').replace(/^0/, '') || num;
+      query = query.like('customer_phone', num.length < 4 ? `%${num}` : `%${phone}%`);
+      if (num.length < 16) exact = base().eq('id', num);
+    }
+  } else query = query.filter('customer_name', 'imatch', loose(term));
+  const [main, first] = await Promise.all([top(query), exact && top(exact)]);
+  const error = main.error || first?.error;
+  const data = error ? [] : [...(first?.data || []), ...main.data.filter(o => !first?.data.some(f => f.id === o.id))];
+  if (mine !== latest) return; // وصلت نتيجة أقدم من آخر بحث
+  if (error) { $('list').textContent = ''; return fail('fail_orders', error); }
+  searching = term; orders = data; list();
+}
+$('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+function list() {
+  $('filters').innerHTML = STATUSES.map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('status_' + k)}</button>`).join('');
+  $('filters').hidden = !!searching;
+  $('list').innerHTML = orders.filter(o => searching || o.status === filter).map(card).join('')
+    || t(searching ? 'no_results' : 'no_orders');
+}
+function card(o) {
+  const rest = round(o.total - o.paid);
+  const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
+  const ready = t('ready_message', { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
+  return `<div class="order${late ? ' late' : ''}"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
+    ${searching ? `<small>${t('status_' + o.status)}</small>` : ''}
+    <span dir="ltr">${esc(o.customer_phone)}</span><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
+    ${open ? `<label class="due">${late ? t('late') + ' ' : ''}${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>`
+      : o.due_date ? `<span>${t('due_date')}: ${dmy(o.due_date)}</span>` : ''}
+    <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? t('remaining_amount', { amount: money(rest) }) : t('paid_full')}</span></div>
+    ${rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>` : ''}
+    ${o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">${t('mark_ready')}</button>` : ''}
+    ${o.status === 'ready' ? `<a target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, ready))}">${t('notify_ready')}</a><button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : ''}</div>`;
+}
+async function change(id, patch) {
+  const question = 'paid' in patch ? t('confirm_rest', { id, method: t(patch.pay_method) })
+    : patch.status === 'delivered' ? t('confirm_deliver', { id }) : '';
+  if (question && !confirm(question)) return;
+  say('');
+  const { error } = await db.from('orders').update(patch).eq('id', id).select('id').single();
+  if (error) return fail('fail_save_change', error);
+  load();
+}
+
+/* ===== الأسعار ===== */
+function editor() {
+  const num = (value, label, set) => `<input type="number" min="0" step="any" aria-label="${label}" placeholder="${label}" value="${value}" oninput="${set}=+this.value">`;
+  const del = (name, i) => `<button class="alt" aria-label="${t('delete')}" onclick="${name}.splice(${i},1);editor()">✕</button>`;
+  $('editor').innerHTML = Object.keys(CATEGORIES).filter(c => c !== CARPETS).map(c => `<b>${catName(c)}</b>`
+    + draft.items.map((x, i) => x.cat !== c ? '' : `<div class="edit"><input aria-label="${t('edit_item_name')}" placeholder="${t('edit_item_name')}" maxlength="40" value="${esc(x.name)}" oninput="draft.items[${i}].name=this.value">${num(x.price || '', t('edit_price'), `draft.items[${i}].price`)}${del('draft.items', i)}</div>`).join('')
+    + `<button class="alt" onclick="draft.items.push({name:'',price:0,cat:'${c}'});editor()">${t('new_item', { cat: catName(c) })}</button>`).join('')
+    + `<b>${t('rate_label')}</b>${num(draft.rate || '', t('rate'), 'draft.rate')}<b>${t('sizes_label')}</b>`
+    + draft.sizes.map(([l, w], i) => `<div class="edit size">${num(l || '', t('length'), `draft.sizes[${i}][0]`)}${num(w || '', t('width'), `draft.sizes[${i}][1]`)}${del('draft.sizes', i)}</div>`).join('')
+    + `<button class="alt" onclick="draft.sizes.push([0,0]);editor()">${t('new_size')}</button>`;
+}
+$('saveprices').onclick = async () => {
+  say('');
+  draft.items.forEach(x => { x.name = x.name.trim(); x.price = round(x.price); });
+  if (draft.items.some(x => !x.name || !(x.price > 0))) return say(t('need_item_data'));
+  if (!(draft.rate > 0)) return say(t('need_rate'));
+  if (draft.sizes.some(([l, w]) => !(l > 0 && w > 0))) return say(t('need_size_data'));
+  $('saveprices').disabled = true;
+  try {
+    const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data: draft, updated_at: new Date().toISOString() }).select('shop_id').single();
+    if (error) fail('fail_save_prices', error);
+    else { useCatalog(draft); draft = structuredClone(catalog); editor(); say(t('prices_saved')); }
+  } catch (e) { say(t('offline')); }
+  $('saveprices').disabled = false;
+};
+
+/* ===== التقرير والموظفون ===== */
+async function report() {
+  $('reportview').textContent = t('loading');
+  const { data: r, error } = await db.rpc('daily_report');
+  if (error) { $('reportview').textContent = ''; return fail('fail_report', error); }
+  const row = (key, value) => `<div class="item"><span>${t(key)}</span><b>${value}</b></div>`;
+  $('reportview').innerHTML = `<b>${t('report_title', { date: dmy(day()) })}</b>`
+    + row('report_orders', +r.orders) + row('report_collected', money(+r.cash + +r.cliq))
+    + row('report_cash', money(+r.cash)) + row('report_cliq', money(+r.cliq))
+    + row('report_owed', money(+r.owed)) + row('report_late', +r.late);
+}
+let staff = [];
+async function staffList() {
+  $('staff').textContent = t('loading');
+  const { data, error } = await db.rpc('list_staff');
+  if (error) { $('staff').textContent = ''; return fail('fail_staff', error); }
+  staff = data;
+  $('staff').innerHTML = staff.map((m, i) => `<div class="item"><span dir="ltr">${esc(m.email)}</span><button class="alt" onclick="removeStaff(${i})">${t('remove')}</button></div>`).join('') || t('no_staff');
+}
+async function removeStaff(i) {
+  say('');
+  if (!confirm(t('confirm_remove', { email: staff[i].email }))) return;
+  const { error } = await db.rpc('remove_staff', { staff_id: staff[i].user_id });
+  if (error) return fail('fail_remove', error);
+  staffList();
+}
+$('newcode').onclick = async () => {
+  say('');
+  $('newcode').disabled = true;
+  try {
+    const { data, error } = await db.rpc('create_invite');
+    if (error) fail('error', error);
+    else { $('code').textContent = data; $('codebox').hidden = false; }
+  } catch (e) { say(t('offline')); }
+  $('newcode').disabled = false;
+};
+
+/* ===== إدارة المحلات ===== */
+let shopList = [];
+async function adminList() {
+  $('shops').textContent = t('loading');
+  const { data, error } = await db.rpc('admin_list');
+  if (error) { $('shops').textContent = ''; return fail('fail_shops', error); }
+  shopList = data;
+  const today = ammanToday();
+  $('shops').innerHTML = data.map((x, i) => {
+    const u = x.active_until, forever = u >= '2099';
+    const status = !u ? t('shop_pending') : forever ? t('shop_forever') : t(u < today ? 'shop_expired' : 'shop_active', { date: dmy(u) });
+    const add = forever ? '' : [1, 3, 12].map(m => `<button onclick="adminChange(${i},${m})">${t('month_' + m)}</button>`).join('');
+    return `<div class="order"><b>${esc(x.name)}</b><span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span><div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div></div>`;
+  }).join('') || t('no_shops');
+}
+async function adminChange(i, months) {
+  say('');
+  const x = shopList[i], vars = { shop: x.name, email: x.owner_email, period: months ? t('period_' + months) : '' };
+  if (!confirm(t(months ? 'confirm_extend' : 'confirm_stop', vars))) return;
+  // نعطّل الأزرار حتى لا تضيف ضغطتان متتاليتان المدة مرتين
+  $('shops').querySelectorAll('button').forEach(b => b.disabled = true);
+  const { error } = months ? await db.rpc('admin_extend', { sid: x.shop_id, months }) : await db.rpc('admin_stop', { sid: x.shop_id });
+  await adminList();
+  if (error) fail('fail_save_change', error);
+}
+
+/* ===== التشغيل ===== */
+for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
+document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); });
+$('back').onclick = () => { say(''); refresh(); };
+document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
+translatePage();
+resetDue();
+useCatalog(DEFAULTS);
+// عند الخروج (حتى من تبويب آخر) نعيد تحميل الصفحة حتى لا تبقى بيانات الحساب السابق
+db.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT') location.reload();
+  if (event === 'PASSWORD_RECOVERY') { recovering = true; show('recover'); }
+});
+if (startHash.includes('error_code=')) say(t('link_expired'));
+refresh();

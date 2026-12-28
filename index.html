@@ -3,453 +3,82 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-version" content="2">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<style>
-*{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
-body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#020617,#0f172a 55%,#022c22);color:#0f172a}
-.card{width:100%;max-width:420px;background:#fff;border-radius:24px;overflow:hidden}
-header{background:#0f172a;color:#fff;text-align:center;padding:24px}header span{color:#34d399;font-size:14px}
-section{padding:24px;display:grid;gap:12px}
-input,select{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;font-size:15px}
-button{padding:13px;border:0;border-radius:12px;background:#059669;color:#fff;font-weight:900;font-size:15px;cursor:pointer}
-button.alt{background:#f1f5f9;color:#0f172a}button:disabled{opacity:.6}
-:focus-visible{outline:3px solid #10b981}
-.four{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.four button{padding:9px 2px;font-size:13px}#banner{background:#fef3c7;color:#92400e;border-radius:12px;padding:10px;text-align:center;font-weight:700}#msg{color:#be123c;font-weight:700;text-align:center;min-height:24px}
-[hidden]{display:none!important}
-body.wide .card{max-width:600px}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{background:#f1f5f9;color:#0f172a;padding:9px 2px;font-size:13px}.tabs .on{background:#059669;color:#fff}
-.item,.sum{display:flex;justify-content:space-between;align-items:center;gap:8px}.item{border:1px solid #e2e8f0;border-radius:14px;padding:10px}.item small{display:block;color:#059669;font-weight:700}
-.qty{display:flex;gap:4px}.qty button{min-width:40px;padding:6px 12px;white-space:nowrap}
-.nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.nav button{padding:11px 2px;font-size:13px}#staffview{display:grid;gap:10px}#code{text-align:center;font-size:30px;letter-spacing:4px;user-select:all}#staffview small{display:block;text-align:center}.nav .off{background:#f1f5f9;color:#0f172a}
-#newview,#ordersview,#pricesview{display:grid;gap:12px}.edit{display:grid;grid-template-columns:1fr 90px 44px;gap:6px}.edit.size{grid-template-columns:1fr 1fr 44px}.edit input{padding:9px}.edit button{padding:6px}.order{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:6px}.order a{text-align:center;font-weight:700;color:#047857}.due select,.pay select{width:auto;padding:6px}.pay{display:flex;gap:6px}.pay button{flex:1}#reportview{display:grid;gap:8px}.order.late{border:2px solid #dc2626;background:#fef2f2}.late .due{color:#b91c1c;font-weight:900}.due input{width:auto;padding:6px}.qty input{width:64px;padding:6px;text-align:center}
-#bill{background:#0f172a;color:#fff;border-radius:16px;padding:14px}#total{color:#34d399;font-size:26px}
-#wa{display:block;text-align:center;padding:13px;border-radius:12px;background:#25d366;color:#052e16;font-weight:900;text-decoration:none}
-</style>
+<link href="css/style.css?v=2" rel="stylesheet">
 </head>
 <body>
 <div class="card">
-<header><h1>محلّي برو <span>Mahalli Pro</span></h1><p>إدارة المغاسل والسجاد والكنب والسيارات</p></header>
+<header><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
 <section id="auth">
-  <input id="email" type="email" placeholder="الإيميل" dir="ltr" autocomplete="username">
-  <input id="pass" type="password" placeholder="كلمة السر (8 خانات أو أكثر)" dir="ltr" autocomplete="current-password">
-  <button id="login">دخول</button>
-  <button id="signup" class="alt">إنشاء حساب جديد</button>
-  <button id="forgot" class="alt">نسيت كلمة السر؟</button>
+  <input id="email" type="email" data-ph="email" dir="ltr" autocomplete="username">
+  <input id="pass" type="password" data-ph="password" dir="ltr" autocomplete="current-password">
+  <button id="login" data-t="login"></button>
+  <button id="signup" class="alt" data-t="signup"></button>
+  <button id="forgot" class="alt" data-t="forgot"></button>
 </section>
 <section id="recover" hidden>
-  <b>كلمة سر جديدة</b>
-  <input id="newpass" type="password" placeholder="كلمة السر الجديدة (8 خانات أو أكثر)" dir="ltr" autocomplete="new-password">
-  <input id="newpass2" type="password" placeholder="أعد كتابتها" dir="ltr" autocomplete="new-password">
-  <button id="setpass">حفظ كلمة السر</button>
-  <button class="alt out">إلغاء</button>
+  <b data-t="new_password_title"></b>
+  <input id="newpass" type="password" data-ph="new_password" dir="ltr" autocomplete="new-password">
+  <input id="newpass2" type="password" data-ph="repeat_password" dir="ltr" autocomplete="new-password">
+  <button id="setpass" data-t="save_password"></button>
+  <button class="alt out" data-t="cancel"></button>
 </section>
 <section id="newshop" hidden>
-  <b>شو اسم محلك؟</b>
-  <input id="shopname" placeholder="مثال: مغسلة الأمانة" maxlength="60">
-  <button id="create">إنشاء المحل</button>
-  <b>أو إذا إنت موظف: انضم برمز الدعوة</b>
-  <input id="invite" placeholder="رمز الدعوة" maxlength="8" dir="ltr" autocomplete="off">
-  <button id="join">انضم لمحل</button>
-  <button class="alt adm" hidden>إدارة المحلات</button>
-  <button class="alt out">خروج</button>
+  <b data-t="shop_name_question"></b>
+  <input id="shopname" data-ph="shop_name_example" maxlength="60">
+  <button id="create" data-t="create_shop"></button>
+  <b data-t="join_title"></b>
+  <input id="invite" data-ph="invite_code" maxlength="8" dir="ltr" autocomplete="off">
+  <button id="join" data-t="join_shop"></button>
+  <button class="alt adm" data-t="admin_button" hidden></button>
+  <button class="alt out" data-t="logout"></button>
 </section>
 <section id="pending" hidden>
   <b id="pendingname"></b>
-  <p>محلك بانتظار التفعيل. تواصل معنا لتفعيل الاشتراك، وبعدها اكبس الزر.</p>
-  <button id="recheck">تحقق من التفعيل</button>
-  <button class="alt adm" hidden>إدارة المحلات</button>
-  <button class="alt out">خروج</button>
+  <p data-t="pending_text"></p>
+  <button id="recheck" data-t="recheck"></button>
+  <button class="alt adm" data-t="admin_button" hidden></button>
+  <button class="alt out" data-t="logout"></button>
 </section>
 <section id="home" hidden>
   <h2 id="title"></h2>
   <p id="banner" hidden></p>
-  <div class="nav"><button id="navnew">طلب جديد</button><button id="navorders" class="off">الطلبات</button><button id="navprices" class="off" hidden>الأسعار</button><button id="navreport" class="off" hidden>التقرير</button><button id="navstaff" class="off" hidden>الموظفين</button></div>
-  <div id="newview">
-  <input id="cname" placeholder="اسم الزبون">
-  <input id="cphone" type="tel" placeholder="رقم الموبايل 07XXXXXXXX" dir="ltr">
-  <div class="tabs" id="tabs"></div>
-  <div id="items" style="display:grid;gap:8px"></div>
-  <div id="bill"><div id="lines"></div><div class="sum"><b>المجموع</b><b id="total"></b></div></div>
-  <input id="disc" type="number" min="0" step="0.25" placeholder="خصم (د.أ)">
-  <input id="paid" type="number" min="0" step="0.25" placeholder="المدفوع هلأ أو العربون (د.أ)">
-  <label for="method">طريقة الدفع</label>
-  <select id="method"><option value="cash">كاش</option><option value="cliq">كليك</option></select>
-  <label for="due">موعد التسليم</label>
-  <input id="due" type="date">
-  <button id="save">حفظ الطلب</button>
-  <a id="wa" target="_blank" rel="noopener" hidden>إرسال الوصل على واتساب</a>
+  <div class="nav">
+    <button id="navnew" data-t="nav_new"></button><button id="navorders" class="off" data-t="nav_orders"></button><button id="navprices" class="off" data-t="nav_prices" hidden></button><button id="navreport" class="off" data-t="nav_report" hidden></button><button id="navstaff" class="off" data-t="nav_staff" hidden></button>
   </div>
-  <div id="ordersview" hidden><input id="search" type="search" placeholder="ابحث بالاسم أو الموبايل أو رقم الطلب"><div class="tabs" id="filters" style="grid-template-columns:repeat(3,1fr)"></div><div id="list" style="display:grid;gap:8px"></div></div>
-  <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices">حفظ الأسعار</button></div>
+  <div id="newview">
+    <input id="cname" data-ph="customer_name">
+    <input id="cphone" type="tel" data-ph="customer_phone" dir="ltr">
+    <div class="tabs" id="tabs"></div>
+    <div id="items" style="display:grid;gap:8px"></div>
+    <div id="bill"><div id="lines"></div><div class="sum"><b data-t="total"></b><b id="total"></b></div></div>
+    <input id="disc" type="number" min="0" step="0.25" data-ph="discount_input">
+    <input id="paid" type="number" min="0" step="0.25" data-ph="paid_input">
+    <label for="method" data-t="pay_method"></label>
+    <select id="method"><option value="cash" data-t="cash"></option><option value="cliq" data-t="cliq"></option></select>
+    <label for="due" data-t="due_date"></label>
+    <input id="due" type="date">
+    <button id="save" data-t="save_order"></button>
+    <a id="wa" target="_blank" rel="noopener" data-t="send_receipt" hidden></a>
+  </div>
+  <div id="ordersview" hidden><input id="search" type="search" data-ph="search"><div class="tabs" id="filters" style="grid-template-columns:repeat(3,1fr)"></div><div id="list" style="display:grid;gap:8px"></div></div>
+  <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices" data-t="save_prices"></button></div>
   <div id="reportview" hidden></div>
-  <div id="staffview" hidden><button id="newcode">رمز دعوة جديد</button><div id="codebox" hidden><b id="code" style="display:block"></b><small>ابعته للموظف. لمرة وحدة، وبيخلص بعد 24 ساعة.</small></div><b>الموظفين</b><div id="staff" style="display:grid;gap:8px"></div></div>
-  <button class="alt adm" hidden>إدارة المحلات</button>
-  <button class="alt out">خروج</button>
+  <div id="staffview" hidden><button id="newcode" data-t="new_code"></button><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div>
+  <button class="alt adm" data-t="admin_button" hidden></button>
+  <button class="alt out" data-t="logout"></button>
 </section>
 <section id="admin" hidden>
-  <h2>إدارة المحلات</h2>
+  <h2 data-t="admin_button"></h2>
   <div id="shops" style="display:grid;gap:8px"></div>
-  <button id="back" class="alt">رجوع</button>
+  <button id="back" class="alt" data-t="back"></button>
 </section>
 <p id="msg" role="status"></p>
 </div>
-<script>
-// لازم نقرأ الرابط قبل ما مكتبة Supabase تمسح محتواه
-const startHash = location.hash, appUrl = location.origin + location.pathname;
-let recovering = startHash.includes('type=recovery');
-const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
-const $ = id => document.getElementById(id);
-const say = t => $('msg').textContent = t;
-const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
-const money = v => v.toFixed(2) + ' د.أ';
-
-async function refresh() {
-  const { data: { session } } = await db.auth.getSession();
-  if (!session) return show('auth');
-  if (recovering) return show('recover');
-  // الزر بس للترتيب. الحماية الحقيقية جوّا دوال قاعدة البيانات
-  const admin = (await db.rpc('is_admin')).data === true;
-  document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until)').maybeSingle();
-  if (error) return say('تعذر تحميل المحل: ' + error.message);
-  if (!data) return show('newshop');
-  const until = data.shops.active_until;
-  if (!until) { $('pendingname').textContent = data.shops.name; return show('pending'); }
-  const prices = await db.from('catalogs').select('data').eq('shop_id', data.shop_id).maybeSingle();
-  // إذا ما قدرنا نقرأ الأسعار بنوقف، عشان ما ينحسب طلب بأسعار غلط
-  if (prices.error) return say('تعذر تحميل الأسعار: ' + prices.error.message);
-  shop = data;
-  useCatalog(prices.data ? prices.data.data : DEFAULTS);
-  $('navprices').hidden = $('navreport').hidden = $('navstaff').hidden = shop.role !== 'owner';
-  $('title').textContent = data.shops.name;
-  show('home');
-  subscription(until);
-}
-
-const ammanToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Amman' });
-
-// قاعدة البيانات هي اللي بتمنع. هون بس بنرتب الشاشة حسب حالة الاشتراك (بتوقيت عمّان)
-function subscription(until) {
-  const today = ammanToday();
-  const days = Math.round((Date.parse(until) - Date.parse(today)) / 86400000);
-  const expired = days < 0, owner = shop.role === 'owner';
-  $('navnew').hidden = expired;
-  $('navprices').hidden = !owner || expired;
-  $('newcode').hidden = expired;
-  $('banner').hidden = !(expired || (owner && days <= 7));
-  $('banner').textContent = expired ? 'انتهى الاشتراك. بتقدر تكمّل الطلبات القديمة، بس بدون طلبات جديدة.'
-    : days === 0 ? 'اليوم آخر يوم بالاشتراك.' : `الأيام الباقية بالاشتراك: ${days}`;
-  if (expired) view('orders');
-}
-
-async function run(btn, action) {
-  btn.disabled = true; say('');
-  try {
-    const { error } = await action();
-    if (error) say('صار خطأ: ' + error.message);
-    else await refresh();
-  } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
-  btn.disabled = false;
-}
-
-const creds = () => ({ email: $('email').value.trim(), password: $('pass').value });
-$('login').onclick = e => run(e.target, () => db.auth.signInWithPassword(creds()));
-$('signup').onclick = e => {
-  if (creds().password.length < 8) return say('كلمة السر لازم 8 خانات أو أكثر.');
-  run(e.target, async () => {
-    const res = await db.auth.signUp({ ...creds(), options: { emailRedirectTo: appUrl } });
-    if (!res.error && !res.data.session) say('افحص إيميلك واكبس رابط التأكيد، وبعدها ادخل. إذا عندك حساب من قبل، اكبس دخول.');
-    return res;
-  });
-};
-$('forgot').onclick = e => {
-  const { email } = creds();
-  if (!email) return say('اكتب إيميلك بالخانة فوق، وبعدها اكبس "نسيت كلمة السر".');
-  run(e.target, async () => {
-    const res = await db.auth.resetPasswordForEmail(email, { redirectTo: appUrl });
-    if (!res.error) say('إذا الإيميل مسجّل، رح يوصلك رابط. افحص البريد والـ Spam.');
-    return res;
-  });
-};
-$('setpass').onclick = e => {
-  const password = $('newpass').value;
-  if (password.length < 8) return say('كلمة السر لازم 8 خانات أو أكثر.');
-  if (password !== $('newpass2').value) return say('الكلمتين مش متطابقات.');
-  run(e.target, async () => {
-    const res = await db.auth.updateUser({ password });
-    if (!res.error) { recovering = false; $('newpass').value = $('newpass2').value = ''; say('تغيّرت كلمة السر ✅'); }
-    return res;
-  });
-};
-$('create').onclick = e => {
-  const name = $('shopname').value.trim();
-  if (!name) return say('اكتب اسم المحل.');
-  run(e.target, () => db.rpc('create_shop', { shop_name: name }));
-};
-// أسعار تجريبية للمحل اللي لسا ما حفظ أسعاره
-const DEFAULTS = {
-  items: [['قميص',0.75,'ملابس'],['بنطلون',1,'ملابس'],['بدلة',3,'ملابس'],['عباية',2,'ملابس'],
-    ['مقعد كنب',4,'كنب'],['كنبة 3 مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
-    ['غسيل سيارة صغيرة',3,'سيارات'],['غسيل جيب',4,'سيارات'],['غسيل VIP',8,'سيارات']].map(([name, price, cat]) => ({ name, price, cat })),
-  rate: 1.25, // سعر متر السجاد
-  sizes: [[2,3],[3,4],[4,4],[4,5]]
-};
-const cats = ['ملابس', 'سجاد', 'كنب', 'سيارات'];
-let shop, cat = 'ملابس', qty = {}, carpets = {}, catalog, draft;
-function useCatalog(c) {
-  catalog = {
-    items: c.items.map(x => ({ name: String(x.name), price: +x.price, cat: String(x.cat) })),
-    rate: +c.rate,
-    sizes: c.sizes.map(([l, w]) => [+l, +w])
-  };
-  qty = {}; carpets = {};
-  draw();
-}
-const carpetName = (l, w) => `سجادة ${l}×${w}`;
-function addCarpet(l, w, n = 1) {
-  const key = l + 'x' + w, count = (carpets[key]?.qty || 0) + n;
-  if (count > 0) carpets[key] = { l, w, qty: count }; else delete carpets[key];
-  draw();
-}
-function addCustom() {
-  const l = round(+$('len').value), w = round(+$('wid').value);
-  if (!(l > 0 && w > 0)) return say('اكتب طول وعرض السجادة.');
-  say(''); addCarpet(l, w);
-}
-const round = v => Math.round(v * 100) / 100;
-// أرقام فقط (حتى لو انكتبت بالعربي)، وبعدها صيغة واتساب الدولية 9627XXXXXXXX
-const digits = t => t.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\D/g, '');
-const intl = p => digits(p).replace(/^00/, '').replace(/^0/, '962').replace(/^9620/, '962').replace(/^(7\d{8})$/, '962$1');
-function bill() {
-  const items = catalog.items.map(({ name, price }, i) => ({ name, price, qty: qty[i] || 0 })).filter(x => x.qty > 0)
-    .concat(Object.values(carpets).map(c => ({ name: carpetName(c.l, c.w), price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })));
-  const sub = round(items.reduce((a, x) => a + round(x.price * x.qty), 0));
-  const discount = Math.min(sub, Math.max(0, round(+$('disc').value || 0)));
-  const total = round(sub - discount);
-  const paid = Math.min(total, Math.max(0, round(+$('paid').value || 0)));
-  return { items, discount, total, paid };
-}
-function totals() {
-  const b = bill();
-  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${esc(x.name)} × ${x.qty} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="إنقاص" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
-    + (b.discount ? `<div class="sum"><span>خصم</span><span>${money(b.discount)}</span></div>` : '')
-    + (b.paid ? `<div class="sum"><span>الباقي</span><span>${money(round(b.total - b.paid))}</span></div>` : '');
-  $('total').textContent = money(b.total);
-}
-function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
-function draw() {
-  $('tabs').innerHTML = cats.map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()">${c}</button>`).join('');
-  $('items').innerHTML = catalog.items.map(({ name, price, cat: c }, i) => c !== cat ? '' : `<div class="item"><span>${esc(name)}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="الكمية" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
-  if (cat === 'سجاد') $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">+ أضف</button></span></div>`).join('')
-    + `<b>قياس تاني (بالمتر)</b><div class="item"><input id="len" type="number" min="0" step="any" placeholder="الطول"><input id="wid" type="number" min="0" step="any" placeholder="العرض"><button onclick="addCustom()">أضف</button></div>`;
-  totals();
-}
-$('disc').oninput = $('paid').oninput = totals;
-// التاريخ بتوقيت الجهاز بصيغة YYYY-MM-DD
-const day = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('en-CA'); };
-const dmy = d => d.split('-').reverse().join('/');
-let dueChanged = false;
-function resetDue() { dueChanged = false; $('due').min = day(); $('due').value = day(2); }
-$('due').onchange = () => dueChanged = true;
-resetDue();
-$('save').onclick = async () => {
-  const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill(), due = $('due').value;
-  say('');
-  if (!name || phone.length < 9) return say('اكتب اسم الزبون ورقم موبايله.');
-  if (!b.items.length) return say('اختر خدمة أو قطعة.');
-  if (!due || due < day()) return say('اختر موعد تسليم من اليوم وطالع.');
-  $('save').disabled = true;
-  try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, ...b }).select('id').single();
-    if (error) say('ما انحفظ الطلب: ' + error.message);
-    else {
-      const text = [shop.shops.name, `وصل طلب رقم ${data.id}`, `الزبون: ${name}`, ...b.items.map(x => `${x.name} × ${x.qty}`),
-        `المجموع: ${money(b.total)}`, `المدفوع: ${money(b.paid)}`, `الباقي: ${money(round(b.total - b.paid))}`, `موعد التسليم: ${dmy(due)}`].join('\n');
-      $('wa').href = wa(phone, text);
-      $('wa').hidden = false;
-      qty = {}; carpets = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
-      $('method').value = 'cash'; resetDue(); draw(); say(`انحفظ الطلب رقم ${data.id} ✅`);
-    }
-  } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
-  $('save').disabled = false;
-};
-const states = { received: 'قيد العمل', ready: 'جاهز', delivered: 'تم التسليم' };
-let filter = 'received', orders = [];
-const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
-function view(name) {
-  say('');
-  for (const v of ['new', 'orders', 'prices', 'report', 'staff']) {
-    $(v + 'view').hidden = v !== name;
-    $('nav' + v).className = v === name ? '' : 'off';
-  }
-  if (name === 'new' && !dueChanged) resetDue();
-  if (name === 'orders') load();
-  if (name === 'report') report();
-  if (name === 'staff') { $('codebox').hidden = true; staffList(); }
-  if (name === 'prices') { draft = structuredClone(catalog); editor(); }
-}
-async function report() {
-  $('reportview').textContent = 'جاري التحميل...';
-  const { data: r, error } = await db.rpc('daily_report');
-  if (error) { $('reportview').textContent = ''; return say('تعذر تحميل التقرير: ' + error.message); }
-  const row = (label, value) => `<div class="item"><span>${label}</span><b>${value}</b></div>`;
-  $('reportview').innerHTML = `<b>تقرير اليوم ${dmy(day())}</b>`
-    + row('طلبات اليوم', +r.orders) + row('انقبض اليوم', money(+r.cash + +r.cliq))
-    + row('منه كاش', money(+r.cash)) + row('منه كليك', money(+r.cliq))
-    + row('إلك عند الزباين', money(+r.owed)) + row('طلبات متأخرة', +r.late);
-}
-let staff = [];
-async function staffList() {
-  $('staff').textContent = 'جاري التحميل...';
-  const { data, error } = await db.rpc('list_staff');
-  if (error) { $('staff').textContent = ''; return say('تعذر تحميل الموظفين: ' + error.message); }
-  staff = data;
-  $('staff').innerHTML = staff.map((m, i) => `<div class="item"><span dir="ltr">${esc(m.email)}</span><button class="alt" onclick="removeStaff(${i})">إزالة</button></div>`).join('') || 'ما في موظفين لسا.';
-}
-async function removeStaff(i) {
-  say('');
-  if (!confirm(`متأكد إنك بدك تشيل ${staff[i].email}؟`)) return;
-  const { error } = await db.rpc('remove_staff', { staff_id: staff[i].user_id });
-  if (error) return say('ما انشال: ' + error.message);
-  staffList();
-}
-$('newcode').onclick = async () => {
-  say('');
-  $('newcode').disabled = true;
-  try {
-    const { data, error } = await db.rpc('create_invite');
-    if (error) say('صار خطأ: ' + error.message);
-    else { $('code').textContent = data; $('codebox').hidden = false; }
-  } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
-  $('newcode').disabled = false;
-};
-function editor() {
-  const num = (value, label, set) => `<input type="number" min="0" step="any" aria-label="${label}" placeholder="${label}" value="${value}" oninput="${set}=+this.value">`;
-  const del = (list, i) => `<button class="alt" aria-label="حذف" onclick="${list}.splice(${i},1);editor()">✕</button>`;
-  $('editor').innerHTML = cats.filter(c => c !== 'سجاد').map(c => `<b>${c}</b>`
-    + draft.items.map((x, i) => x.cat !== c ? '' : `<div class="edit"><input aria-label="اسم الصنف" placeholder="اسم الصنف" maxlength="40" value="${esc(x.name)}" oninput="draft.items[${i}].name=this.value">${num(x.price || '', 'السعر', `draft.items[${i}].price`)}${del('draft.items', i)}</div>`).join('')
-    + `<button class="alt" onclick="draft.items.push({name:'',price:0,cat:'${c}'});editor()">+ صنف جديد (${c})</button>`).join('')
-    + `<b>سعر متر السجاد (د.أ)</b>${num(draft.rate || '', 'سعر المتر', 'draft.rate')}<b>قياسات السجاد (طول × عرض بالمتر)</b>`
-    + draft.sizes.map(([l, w], i) => `<div class="edit size">${num(l || '', 'الطول', `draft.sizes[${i}][0]`)}${num(w || '', 'العرض', `draft.sizes[${i}][1]`)}${del('draft.sizes', i)}</div>`).join('')
-    + `<button class="alt" onclick="draft.sizes.push([0,0]);editor()">+ قياس جديد</button>`;
-}
-$('saveprices').onclick = async () => {
-  say('');
-  draft.items.forEach(x => { x.name = x.name.trim(); x.price = round(x.price); });
-  if (draft.items.some(x => !x.name || !(x.price > 0))) return say('كل صنف لازم إله اسم وسعر أكبر من صفر.');
-  if (!(draft.rate > 0)) return say('اكتب سعر متر السجاد.');
-  if (draft.sizes.some(([l, w]) => !(l > 0 && w > 0))) return say('كل قياس سجاد لازم إله طول وعرض.');
-  $('saveprices').disabled = true;
-  try {
-    const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data: draft, updated_at: new Date().toISOString() }).select('shop_id').single();
-    if (error) say('ما انحفظت الأسعار: ' + error.message);
-    else { useCatalog(draft); draft = structuredClone(catalog); editor(); say('انحفظت الأسعار ✅'); }
-  } catch (e) { say('تعذر الاتصال، تأكد من الإنترنت.'); }
-  $('saveprices').disabled = false;
-};
-let searching = '', latest = 0, timer;
-// نمط بحث للأسماء: ما بيفرّق بين ا أ إ آ، ولا ة ه، ولا ى ي
-const loose = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/g, '[اأإآ]').replace(/[ةه]/g, '[ةه]').replace(/[ىي]/g, '[ىي]');
-async function load() {
-  const mine = ++latest, term = $('search').value.trim();
-  $('list').textContent = 'جاري التحميل...';
-  const base = () => db.from('orders').select('*').eq('shop_id', shop.shop_id);
-  const top = q => q.order('id', { ascending: false }).limit(100);
-  const num = digits(term);
-  let query = base(), exact = null; // exact: الطلب اللي رقمه مطابق، بيطلع أول
-  if (!term) query = query.eq('status', filter);
-  else if (/^#?[0-9٠-٩\s+-]+$/.test(term) && num) {
-    // # أو خانة وحدة: رقم طلب بس. خانتين أو 3: رقم طلب أو آخر الموبايل. أكتر: رقم طلب أو أي جزء من الموبايل
-    if (term.startsWith('#') || num.length < 2) query = query.eq('id', num);
-    else {
-      const phone = num.replace(/^00/, '').replace(/^962/, '').replace(/^0/, '') || num;
-      query = query.like('customer_phone', num.length < 4 ? `%${num}` : `%${phone}%`);
-      if (num.length < 16) exact = base().eq('id', num);
-    }
-  } else query = query.filter('customer_name', 'imatch', loose(term));
-  const [main, first] = await Promise.all([top(query), exact && top(exact)]);
-  const error = main.error || first?.error;
-  const data = error ? [] : [...(first?.data || []), ...main.data.filter(o => !first?.data.some(f => f.id === o.id))];
-  if (mine !== latest) return; // وصلت نتيجة أقدم من آخر بحث
-  if (error) { $('list').textContent = ''; return say('تعذر تحميل الطلبات: ' + error.message); }
-  searching = term; orders = data; list();
-}
-$('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
-function list() {
-  $('filters').innerHTML = Object.entries(states).map(([k, v]) => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${v}</button>`).join('');
-  $('filters').hidden = !!searching;
-  $('list').innerHTML = orders.filter(o => searching || o.status === filter).map(o => {
-    const rest = round(o.total - o.paid);
-    const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
-    return `<div class="order${late ? ' late' : ''}"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
-    ${searching ? `<small>${states[o.status]}</small>` : ''}
-    <span dir="ltr">${esc(o.customer_phone)}</span><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
-    ${open ? `<label class="due">${late ? 'متأخر! ' : ''}موعد التسليم: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>`
-      : o.due_date ? `<span>موعد التسليم: ${dmy(o.due_date)}</span>` : ''}
-    <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? 'الباقي ' + money(rest) : 'مدفوع ✅'}</span></div>
-    ${rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="طريقة الدفع"><option value="cash">كاش</option><option value="cliq">كليك</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">استلمت الباقي</button></div>` : ''}
-    ${o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">صار جاهز</button>` : ''}
-    ${o.status === 'ready' ? `<a target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, `${shop.shops.name}: طلبك رقم ${o.id} جاهز للاستلام.${rest > 0 ? ' الباقي ' + money(rest) : ''}`))}">بلّغ الزبون على واتساب</a><button onclick="change(${o.id},{status:'delivered'})">تسليم للزبون</button>` : ''}</div>`;
-  }).join('') || (searching ? 'ما لقينا إشي.' : 'ما في طلبات هون.');
-}
-async function change(id, patch) {
-  const q = 'paid' in patch ? `متأكد إنك استلمت الباقي ${patch.pay_method === 'cliq' ? 'كليك' : 'كاش'}` : patch.status === 'delivered' ? 'متأكد إنك سلّمت الطلب للزبون' : '';
-  if (q && !confirm(`${q}؟ (طلب رقم ${id})`)) return;
-  say('');
-  const { error } = await db.from('orders').update(patch).eq('id', id).select('id').single();
-  if (error) return say('ما انحفظ التعديل: ' + error.message);
-  load();
-}
-$('navnew').onclick = () => view('new');
-$('navorders').onclick = () => view('orders');
-$('navprices').onclick = () => view('prices');
-$('navreport').onclick = () => view('report');
-$('navstaff').onclick = () => view('staff');
-let shopList = [];
-async function adminList() {
-  $('shops').textContent = 'جاري التحميل...';
-  const { data, error } = await db.rpc('admin_list');
-  if (error) { $('shops').textContent = ''; return say('تعذر تحميل المحلات: ' + error.message); }
-  shopList = data;
-  const today = ammanToday();
-  $('shops').innerHTML = data.map((x, i) => {
-    const u = x.active_until, forever = u >= '2099';
-    const status = !u ? 'بانتظار التفعيل' : forever ? 'شغال بدون انتهاء' : u < today ? `منتهي من ${dmy(u)}` : `شغال لغاية ${dmy(u)}`;
-    const add = forever ? '' : [[1, '+شهر'], [3, '+3 أشهر'], [12, '+سنة']].map(([m, t]) => `<button onclick="adminChange(${i},${m})">${t}</button>`).join('');
-    return `<div class="order"><b>${esc(x.name)}</b><span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span><div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">إيقاف</button>` : ''}</div></div>`;
-  }).join('') || 'ما في محلات.';
-}
-async function adminChange(i, months) {
-  say('');
-  const x = shopList[i];
-  const what = months ? `إضافة ${{ 1: 'شهر', 3: '3 أشهر', 12: 'سنة' }[months]} لمحل` : 'إيقاف محل';
-  if (!confirm(`متأكد؟ ${what} "${x.name}" (${x.owner_email})`)) return;
-  // نعطّل الأزرار عشان كبستين ورا بعض ما يضيفوا المدة مرتين
-  $('shops').querySelectorAll('button').forEach(b => b.disabled = true);
-  const { error } = months ? await db.rpc('admin_extend', { sid: x.shop_id, months }) : await db.rpc('admin_stop', { sid: x.shop_id });
-  await adminList();
-  if (error) say('ما انحفظ: ' + error.message);
-}
-document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); });
-$('back').onclick = () => { say(''); refresh(); };
-$('recheck').onclick = e => run(e.target, async () => ({}));
-$('join').onclick = e => {
-  const code = $('invite').value.trim();
-  if (!code) return say('اكتب رمز الدعوة.');
-  run(e.target, () => db.rpc('join_shop', { invite_code: code }));
-};
-useCatalog(DEFAULTS);
-document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
-// عند الخروج (حتى من تبويب تاني) نحمّل الصفحة من جديد عشان ما تضل بيانات الحساب السابق
-db.auth.onAuthStateChange(event => {
-  if (event === 'SIGNED_OUT') location.reload();
-  if (event === 'PASSWORD_RECOVERY') { recovering = true; show('recover'); }
-});
-if (startHash.includes('error_code=')) say('الرابط منتهي أو مستعمل. اطلب رابط جديد.');
-refresh();
-</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/strings.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>
