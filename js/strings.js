@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '17';
+const STRINGS_VERSION = '18';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -109,6 +109,22 @@ const STRINGS = {
     mark_ready: 'أصبح جاهزاً',
     deliver: 'تسليم',
 
+    edit_order: '✏️ تعديل الطلب',
+    phone_label: 'رقم الهاتف',
+    items_label: 'الأصناف',
+    paid_label: 'المدفوع',
+    increase: 'زيادة',
+    add_line: '+ إضافة صنف أو خدمة',
+    new_total: 'المجموع الجديد',
+    refund_diff: 'المدفوع أكثر من المجموع الجديد. كيف أعدت الفرق {amount} إلى الزبون؟',
+    need_refund_method: 'حدّد كيف أعدت الفرق إلى الزبون.',
+    save_edit: 'حفظ التعديل',
+    edit_done: 'تم تعديل الطلب رقم {id}. المجموع: {total} ✅',
+    edited_tag: 'مُعدَّل',
+    send_new_receipt: 'إرسال الإيصال المعدّل عبر واتساب',
+    show_history: 'سجل التعديلات',
+    hide_history: 'إخفاء السجل',
+
     edit_item_name: 'اسم الصنف',
     edit_price: 'السعر',
     delete: 'حذف',
@@ -202,6 +218,8 @@ const STRINGS = {
     err_no_staff: 'لم يتم العثور على الموظف.',
     err_inactive: 'اشتراك المحل غير فعّال.',
     err_no_shop: 'لم يتم العثور على المحل.',
+    err_below_paid: 'المجموع الجديد أقل من المبلغ المدفوع. هذا التعديل لصاحب المحل فقط.',
+    err_closed: 'لا يمكن تعديل طلب تم تسليمه أو إلغاؤه.',
     err_cancelled: 'هذا الطلب ملغى.',
     err_order_not_found: 'لم يتم العثور على الطلب.',
     err_expense_not_found: 'المصروف غير موجود أو أُلغي من قبل.',
@@ -278,6 +296,8 @@ const SERVER_ERRORS = [
   [/row-level security|permission denied|owner only|admin only/i, 'err_denied'],
   [/بس صاحب المحل/, 'err_owner_only'], [/مربوط بمحل/, 'err_already_member'], [/الرمز غلط/, 'err_bad_code'],
   [/ما لقينا هالموظف/, 'err_no_staff'], [/مش مفعّل/, 'err_inactive'], [/ما لقينا المحل/, 'err_no_shop'],
+  [/total_below_paid|paid_decrease/, 'err_below_paid'], [/refund_required/, 'need_refund_method'], [/order_closed/, 'err_closed'],
+  [/bad_items/, 'need_items'], [/bad_customer/, 'need_customer'],
   [/order_cancelled/, 'err_cancelled'], [/expense_not_found/, 'err_expense_not_found'], [/order_not_found/, 'err_order_not_found'], [/reason_required/, 'need_reason'],
   [/failed to fetch|networkerror/i, 'offline']
 ];

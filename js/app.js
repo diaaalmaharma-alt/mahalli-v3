@@ -1,4 +1,4 @@
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,8 +19,8 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
-  staff: ['createOrder', 'viewOrders']
+  owner: ['createOrder', 'viewOrders', 'editOrder', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
+  staff: ['createOrder', 'viewOrders', 'editOrder']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
 const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
@@ -89,6 +89,9 @@ function validPhone(phone) {
   return n.startsWith(code + mobileStart) ? n.length === code.length + mobileLength : n.length >= 9 && n.length <= 15;
 }
 const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
+const receiptLink = o => wa(o.customer_phone, t('receipt', { shop: shop.shops.name, id: o.id, name: o.customer_name,
+  items: o.items.map(x => `${x.name} × ${x.qty}`).join('\n'), total: money(+o.total), paid: money(+o.paid),
+  rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' }));
 function translatePage() {
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
   document.querySelectorAll('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
@@ -255,8 +258,7 @@ $('save').onclick = async () => {
     const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id').single();
     if (error) fail('fail_save_order', error);
     else {
-      $('wa').href = wa(phone, t('receipt', { shop: shop.shops.name, id: data.id, name, items: b.items.map(x => `${x.name} × ${x.qty}`).join('\n'),
-        total: money(b.total), paid: money(b.paid), rest: money(round(b.total - b.paid)), due: dmy(due) }));
+      $('wa').href = receiptLink({ id: data.id, customer_name: name, customer_phone: phone, due_date: due, ...b });
       $('wa').hidden = false;
       qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; resetDue(); draw(); say(t('order_saved', { id: data.id }));
@@ -340,6 +342,7 @@ function toggleCard(id) {
   const el = $('order' + id), isOpen = el.classList.toggle('open', opened.has(id));
   el.querySelector('.who').setAttribute('aria-expanded', isOpen);
 }
+// زر الاسم لا يحتاج onclick خاصاً به: ضغطته تصل إلى البطاقة، ووجود الاثنين يفتحها ويغلقها معاً
 function cardTap(event, id) {
   if (!event.target.closest('a, button:not(.who), input, select, label, .details')) toggleCard(id);
 }
@@ -372,6 +375,111 @@ async function cancelOrder() {
   if (error) return fail('fail_cancel', error);
   cancelling = null; say(t('cancelled_done', { id })); load();
 }
+/* تعديل الطلب النشط: الاسم والهاتف والأصناف والخصم. القاعدة تحسب المجموع وتحفظ نسخة قبل وبعد */
+let fixing = null;
+function askEdit(id) {
+  const o = id && orders.find(x => x.id === id);
+  fixing = o ? { id, name: o.customer_name, phone: o.customer_phone, discount: +o.discount, refund: '', add: '',
+    lines: o.items.map(x => ({ ...x, price: +x.price, qty: +x.qty })) } : null;
+  if (o) { editing = cancelling = paying = null; }
+  list();
+}
+function fixTotal() {
+  const sub = round(fixing.lines.reduce((a, x) => a + round(x.price * x.qty), 0));
+  return round(sub - Math.min(sub, Math.max(0, round(fixing.discount))));
+}
+// نحدّث المجموع وحده أثناء الكتابة، حتى لا يضيع التركيز من الخانة
+function fixSum() {
+  const o = orders.find(x => x.id === fixing.id), total = fixTotal(), back = round(o.paid - total);
+  const option = (value, key) => `<option value="${value}"${fixing.refund === value ? ' selected' : ''}>${t(key)}</option>`;
+  return `<div class="sum"><span>${t('new_total')}</span><b>${money(total)}</b></div>`
+    + (+o.paid > 0 && back <= 0 ? `<div class="sum"><span>${t('remaining')}</span><b>${money(-back || 0)}</b></div>` : '')
+    + (back <= 0 ? '' : can('cancelOrder')
+      ? `<label class="bad">${t('refund_diff', { amount: money(back) })}<select onchange="fixing.refund=this.value">${option('', 'refund_choose')}${option('cash', 'cash')}${option('cliq', 'cliq')}</select></label>`
+      : `<p class="bad">${t('err_below_paid')}</p>`);
+}
+function fixInput(key, value) { fixing[key] = key === 'discount' ? +value || 0 : value; $('fixsum').innerHTML = fixSum(); }
+function fixQty(i, value) { fixing.lines[i].qty = Math.max(0, round(+value || 0)); $('fixsum').innerHTML = fixSum(); }
+function fixStep(i, by) {
+  const x = fixing.lines[i];
+  x.qty = round(x.qty + by);
+  if (!(x.qty > 0)) fixing.lines.splice(i, 1);
+  list();
+}
+function fixAdd(value) {
+  fixing.add = value === 'custom' ? 'custom' : '';
+  let x;
+  if (value.startsWith('i')) x = { ...catalog.items[+value.slice(1)] };
+  if (value.startsWith('s')) x = carpetLine(...catalog.sizes[+value.slice(1)]);
+  if (x) fixPush(x);
+  list();
+}
+const carpetLine = (l, w) => ({ name: carpetName(l, w), cat: CARPETS, price: round(l * w * catalog.rate), l, w });
+function fixPush(x) {
+  const same = fixing.lines.find(y => y.name === x.name && y.price === x.price);
+  if (same) same.qty = round(same.qty + 1); else fixing.lines.push({ ...x, qty: 1 });
+}
+function fixCarpet() {
+  const l = round(+$('fixlen').value), w = round(+$('fixwid').value);
+  if (!(l > 0 && w > 0)) return say(t('need_carpet_size'));
+  say(''); fixing.add = ''; fixPush(carpetLine(l, w)); list();
+}
+function editBox(o) {
+  if (!can('editOrder') || !isOpen(o)) return '';
+  if (fixing?.id !== o.id) return `<button class="alt" onclick="askEdit(${o.id})">${t('edit_order')}</button>`;
+  const group = (label, options) => options && `<optgroup label="${label}">${options}</optgroup>`;
+  const options = Object.keys(CATEGORIES).map(c => group(catName(c), c === CARPETS
+    ? catalog.sizes.map(([l, w], i) => `<option value="s${i}">${carpetName(l, w)} (${money(round(l * w * catalog.rate))})</option>`).join('') + `<option value="custom"${fixing.add ? ' selected' : ''}>${t('custom_size')}</option>`
+    : catalog.items.map((x, i) => x.cat === c ? `<option value="i${i}">${esc(x.name)} (${money(x.price)})</option>` : '').join(''))).join('');
+  return `<div class="fix-box"><b>${t('edit_order')}</b>
+    <input maxlength="200" aria-label="${t('customer_name')}" placeholder="${t('customer_name')}" value="${esc(fixing.name)}" oninput="fixing.name=this.value">
+    <input type="tel" dir="ltr" aria-label="${t('phone_label')}" placeholder="${t('phone_short')}" value="${esc(fixing.phone)}" oninput="fixing.phone=this.value">
+    ${fixing.lines.map((x, i) => `<div class="fix-line"><span>${esc(x.name)}<small>${money(x.price)}</small></span><span class="qty"><button aria-label="${t('increase')}" onclick="fixStep(${i},1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${x.qty}" oninput="fixQty(${i},this.value)"><button class="alt" aria-label="${t('decrease')}" onclick="fixStep(${i},-1)">−</button></span></div>`).join('')}
+    <select aria-label="${t('add_line')}" onchange="fixAdd(this.value)"><option value="">${t('add_line')}</option>${options}</select>
+    ${fixing.add ? `<div class="pay"><input id="fixlen" type="number" min="0" step="any" placeholder="${t('length')}"><input id="fixwid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="fixCarpet()">${t('add_plain')}</button></div>` : ''}
+    <label>${t('discount_input')}<input type="number" min="0" step="0.25" value="${fixing.discount || ''}" oninput="fixInput('discount',this.value)"></label>
+    <div id="fixsum">${fixSum()}</div>
+    <div class="pay"><button onclick="saveEdit(this)">${t('save_edit')}</button><button class="alt" onclick="askEdit(null)">${t('keep_order')}</button></div></div>`;
+}
+async function saveEdit(btn) {
+  const f = fixing, o = orders.find(x => x.id === f.id), name = f.name.trim(), phone = digits(f.phone);
+  const lines = f.lines.filter(x => x.qty > 0);
+  say('');
+  if (!name || !phone) return say(t('need_customer'));
+  // رقم قديم لم يتغير لا يمنع حفظ باقي التعديل
+  if (phone !== o.customer_phone && !validPhone(phone)) return say(t('need_phone'));
+  if (!lines.length) return say(t('need_items'));
+  const below = fixTotal() < +o.paid;
+  if (below && !can('cancelOrder')) return say(t('err_below_paid'));
+  if (below && !f.refund) return say(t('need_refund_method'));
+  btn.disabled = true;
+  try {
+    const { data, error } = await db.rpc('edit_order', { order_id: f.id, new_name: name, new_phone: phone, new_items: lines, new_discount: round(f.discount), refund: below ? f.refund : null });
+    if (!error) { fixing = null; delete histories[f.id]; await load(); return say(t('edit_done', { id: f.id, total: money(+data) })); }
+    fail('fail_save_change', error);
+  } catch (e) { say(t('offline')); }
+  btn.disabled = false;
+}
+/* سجل التعديلات: للمالك */
+const histories = {};
+async function toggleHistory(id) {
+  if (histories[id]) { delete histories[id]; return list(); }
+  say('');
+  const { data, error } = await db.rpc('order_history', { order_id: id });
+  if (error) return fail('error', error);
+  histories[id] = data; list();
+}
+function historyView(o) {
+  if (!o.edited_at || !can('viewEdits')) return '';
+  const button = `<button class="alt" onclick="toggleHistory(${o.id})">${t(histories[o.id] ? 'hide_history' : 'show_history')}</button>`;
+  const lines = d => d.items.map(x => `${x.name} × ${x.qty} (${money(+x.price)})`).join('، ');
+  return button + (histories[o.id] || []).map(({ edited_at, email, before: a, after: b }) => {
+    const rows = [['customer_name', a.name, b.name], ['phone_label', a.phone, b.phone], ['items_label', lines(a), lines(b)],
+      ['discount', money(+a.discount), money(+b.discount)], ['total', money(+a.total), money(+b.total)], ['paid_label', money(+a.paid), money(+b.paid)]]
+      .filter(([, x, y]) => x !== y);
+    return `<div class="history"><b><bdi>${esc(email || t('unknown_person'))}</bdi> · <bdi>${new Date(edited_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short', timeZone: REGION.timeZone })}</bdi></b>${rows.map(([key, x, y]) => `<span>${t(key)}: <s><bdi>${esc(x)}</bdi></s> ← <bdi>${esc(y)}</bdi></span>`).join('')}</div>`;
+  }).join('');
+}
 function card(o) {
   const cancelled = o.status === 'cancelled';
   const rest = cancelled ? 0 : round(o.total - o.paid);
@@ -385,7 +493,7 @@ function card(o) {
     : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '')
       + `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">💬</a>`;
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
-    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}" onclick="toggleCard(${o.id})">#${o.id} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span></span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
+    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.id} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
     ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
     ${notesView(o)}
@@ -398,6 +506,9 @@ function card(o) {
       ${open && rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>
       <button class="alt" onclick="change(${o.id},{status:'delivered'})">${t('deliver_debt')}</button>` : ''}
       ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
+      ${editBox(o)}
+      ${o.edited_at && !cancelled ? `<a target="_blank" rel="noopener" href="${esc(receiptLink(o))}">${t('send_new_receipt')}</a>` : ''}
+      ${historyView(o)}
       ${cancelBox(o)}
     </div></div>`;
 }
