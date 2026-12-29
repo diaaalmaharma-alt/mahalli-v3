@@ -1,11 +1,9 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '4';
+const STRINGS_VERSION = '6';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
     app_tagline: 'إدارة المغاسل والسجاد والكنب والسيارات',
-    currency: 'د.أ',
-
     email: 'البريد الإلكتروني',
     password: 'كلمة المرور (8 أحرف على الأقل)',
     login: 'تسجيل الدخول',
@@ -36,10 +34,10 @@ const STRINGS = {
     admin_button: 'إدارة المحلات',
 
     customer_name: 'اسم الزبون',
-    customer_phone: 'رقم الهاتف 07XXXXXXXX',
+    customer_phone: 'رقم الهاتف {phoneExample}',
     total: 'المجموع',
-    discount_input: 'الخصم (د.أ)',
-    paid_input: 'المدفوع الآن أو العربون (د.أ)',
+    discount_input: 'الخصم ({currency})',
+    paid_input: 'المدفوع الآن أو العربون ({currency})',
     discount: 'الخصم',
     remaining: 'المتبقي',
     pay_method: 'طريقة الدفع',
@@ -91,7 +89,7 @@ const STRINGS = {
     edit_price: 'السعر',
     delete: 'حذف',
     new_item: '+ صنف جديد ({cat})',
-    rate_label: 'سعر متر السجاد (د.أ)',
+    rate_label: 'سعر متر السجاد ({currency})',
     rate: 'سعر المتر',
     sizes_label: 'قياسات السجاد (الطول × العرض بالمتر)',
     new_size: '+ قياس جديد',
@@ -149,6 +147,7 @@ const STRINGS = {
     need_code: 'اكتب رمز الدعوة.',
     need_carpet_size: 'اكتب طول السجادة وعرضها.',
     need_customer: 'اكتب اسم الزبون ورقم هاتفه.',
+    need_phone: 'رقم الهاتف غير صحيح. رقم الموبايل يبدأ بـ {mobilePrefix} ويتكون من {mobileDigits} أرقام.',
     need_items: 'اختر خدمة أو قطعة.',
     need_due: 'اختر موعد تسليم من اليوم فصاعداً.',
     need_item_data: 'لكل صنف يجب إدخال اسم وسعر أكبر من صفر.',
@@ -188,7 +187,8 @@ const STRINGS = {
   }
 };
 let LANG = 'ar';
-const t = (key, vars = {}) => (STRINGS[LANG][key] ?? key).replace(/\{(\w+)\}/g, (m, name) => vars[name] ?? m);
+const TEXT_VARS = {}; // قيم تظهر في النصوص وتتغير حسب البلد (العملة، شكل الرقم). يملؤها app.js
+const t = (key, vars = {}) => (STRINGS[LANG][key] ?? key).replace(/\{(\w+)\}/g, (m, name) => vars[name] ?? TEXT_VARS[name] ?? m);
 
 // رسائل Supabase وقاعدة البيانات تُترجم هنا إلى نصوص التطبيق
 const SERVER_ERRORS = [

@@ -1,4 +1,4 @@
-const APP_VERSION = '4';
+const APP_VERSION = '6';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -40,21 +40,52 @@ const DEFAULTS = {
   sizes: [[2,3],[3,4],[4,4],[4,5]]
 };
 
+/* ===== إعدادات البلد: كل ما يخص الأردن هنا. لاحقاً تصبح إعدادات لكل محل ===== */
+const REGION = {
+  countryCode: '962',   // مفتاح الدولة
+  trunkPrefix: '0',     // الصفر الذي يُكتب محلياً قبل الرقم
+  mobileStart: '7',     // أول رقم في الموبايل بعد الصفر
+  mobileLength: 9,      // طول الموبايل دون الصفر (07XXXXXXXX = 10 خانات)
+  currency: 'د.أ',
+  decimals: 2,          // قاعدة البيانات تحفظ خانتين. عملة بثلاث خانات تحتاج تعديل SQL
+  timeZone: 'Asia/Amman' // دوال SQL تستعمل التوقيت نفسه
+};
+const localMobile = REGION.trunkPrefix + REGION.mobileStart;
+Object.assign(TEXT_VARS, {
+  currency: REGION.currency,
+  mobilePrefix: localMobile,
+  mobileDigits: REGION.trunkPrefix.length + REGION.mobileLength,
+  phoneExample: localMobile.padEnd(REGION.trunkPrefix.length + REGION.mobileLength, 'X')
+});
+
 /* ===== أدوات ===== */
 const $ = id => document.getElementById(id);
 const say = text => $('msg').textContent = text;
 const fail = (key, error) => say(t(key, { reason: errText(error) }));
 const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
 const round = v => Math.round(v * 100) / 100;
-const money = v => v.toFixed(2) + ' ' + t('currency');
+const money = v => v.toFixed(REGION.decimals) + ' ' + REGION.currency;
 const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 // التاريخ بتوقيت الجهاز بصيغة YYYY-MM-DD
 const day = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('en-CA'); };
-const ammanToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Amman' });
+const shopToday = () => new Date().toLocaleDateString('en-CA', { timeZone: REGION.timeZone });
 const dmy = d => d.split('-').reverse().join('/');
-// أرقام فقط (حتى لو كُتبت بالعربية)، وبعدها صيغة واتساب الدولية 9627XXXXXXXX
+// أرقام فقط (حتى لو كُتبت بالعربية)
 const digits = v => v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\D/g, '');
-const intl = p => digits(p).replace(/^00/, '').replace(/^0/, '962').replace(/^9620/, '962').replace(/^(7\d{8})$/, '962$1');
+// الصيغة الدولية لواتساب والاتصال، مهما كانت طريقة كتابة الرقم
+function intl(phone) {
+  const { countryCode: code, trunkPrefix: trunk, mobileStart, mobileLength } = REGION;
+  let n = digits(phone).replace(/^00/, '');
+  if (trunk && n.startsWith(trunk)) n = code + n.slice(trunk.length);
+  if (n.startsWith(code + trunk)) n = code + n.slice(code.length + trunk.length);
+  if (n.length === mobileLength && n.startsWith(mobileStart)) n = code + n;
+  return n;
+}
+// رقم موبايل محلي: الطول مضبوط تماماً. غير ذلك (أرضي أو أجنبي): طول معقول
+function validPhone(phone) {
+  const n = intl(phone), { countryCode: code, mobileStart, mobileLength } = REGION;
+  return n.startsWith(code + mobileStart) ? n.length === code.length + mobileLength : n.length >= 9 && n.length <= 15;
+}
 const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
 function translatePage() {
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
@@ -80,7 +111,7 @@ async function refresh() {
   const prices = await db.from('catalogs').select('data').eq('shop_id', data.shop_id).maybeSingle();
   // إذا تعذرت قراءة الأسعار نتوقف، حتى لا يُحسب طلب بأسعار خاطئة
   if (prices.error) return fail('fail_prices', prices.error);
-  const days = Math.round((Date.parse(until) - Date.parse(ammanToday())) / 86400000);
+  const days = Math.round((Date.parse(until) - Date.parse(shopToday())) / 86400000);
   shop = { ...data, days, expired: days < 0 };
   useCatalog(prices.data ? prices.data.data : DEFAULTS);
   $('title').textContent = shop.shops.name;
@@ -212,7 +243,8 @@ $('due').onchange = () => dueChanged = true;
 $('save').onclick = async () => {
   const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill(), due = $('due').value;
   say('');
-  if (!name || phone.length < 9) return say(t('need_customer'));
+  if (!name || !phone) return say(t('need_customer'));
+  if (!validPhone(phone)) return say(t('need_phone'));
   if (!b.items.length) return say(t('need_items'));
   if (!due || due < day()) return say(t('need_due'));
   $('save').disabled = true;
@@ -270,7 +302,10 @@ async function load() {
     // # أو خانة واحدة: رقم طلب فقط. خانتان أو 3: رقم طلب أو آخر الهاتف. أكثر: رقم طلب أو أي جزء من الهاتف
     if (term.startsWith('#') || num.length < 2) query = query.eq('id', num);
     else {
-      const phone = num.replace(/^00/, '').replace(/^962/, '').replace(/^0/, '') || num;
+      let phone = num.replace(/^00/, '');
+      if (phone.startsWith(REGION.countryCode)) phone = phone.slice(REGION.countryCode.length);
+      if (phone.startsWith(REGION.trunkPrefix)) phone = phone.slice(REGION.trunkPrefix.length);
+      phone = phone || num;
       query = query.like('customer_phone', num.length < 4 ? `%${num}` : `%${phone}%`);
       if (num.length < 16) exact = base().eq('id', num);
     }
@@ -386,7 +421,7 @@ async function adminList() {
   const { data, error } = await db.rpc('admin_list');
   if (error) { $('shops').textContent = ''; return fail('fail_shops', error); }
   shopList = data;
-  const today = ammanToday();
+  const today = shopToday();
   $('shops').innerHTML = data.map((x, i) => {
     const u = x.active_until, forever = u >= '2099';
     const status = !u ? t('shop_pending') : forever ? t('shop_forever') : t(u < today ? 'shop_expired' : 'shop_active', { date: dmy(u) });
