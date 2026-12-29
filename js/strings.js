@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '3';
+const STRINGS_VERSION = '4';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -48,6 +48,15 @@ const STRINGS = {
     due_date: 'موعد التسليم',
     save_order: 'حفظ الطلب',
     send_receipt: 'إرسال الإيصال عبر واتساب',
+
+    notes: 'ملاحظات',
+    note_input: 'ملاحظة أخرى (اختيارية)',
+    tag_urgent: 'مستعجل',
+    tag_delivery: 'توصيل',
+    tag_packing: 'تغليف',
+    tag_stain: 'تركيز على بقعة',
+    edit_notes: '✏️ الملاحظات',
+    save_notes: 'حفظ الملاحظات',
 
     cat_clothes: 'ملابس',
     cat_carpets: 'سجاد',

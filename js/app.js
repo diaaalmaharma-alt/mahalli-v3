@@ -1,4 +1,4 @@
-const APP_VERSION = '3';
+const APP_VERSION = '4';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -217,18 +217,41 @@ $('save').onclick = async () => {
   if (!due || due < day()) return say(t('need_due'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, ...b }).select('id').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id').single();
     if (error) fail('fail_save_order', error);
     else {
       $('wa').href = wa(phone, t('receipt', { shop: shop.shops.name, id: data.id, name, items: b.items.map(x => `${x.name} × ${x.qty}`).join('\n'),
         total: money(b.total), paid: money(b.paid), rest: money(round(b.total - b.paid)), due: dmy(due) }));
       $('wa').hidden = false;
-      qty = {}; carpets = {}; ['cname', 'cphone', 'disc', 'paid'].forEach(id => $(id).value = '');
+      qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; resetDue(); draw(); say(t('order_saved', { id: data.id }));
     }
   } catch (e) { say(t('offline')); }
   $('save').disabled = false;
 };
+
+/* ===== ملاحظات الطلب ===== */
+// تُحفظ الرموز في قاعدة البيانات، والتسمية من ملف النصوص
+const TAGS = ['urgent', 'delivery', 'packing', 'stain'];
+const tagButtons = (chosen, action) => TAGS.map(k => `<button type="button" class="chip${chosen.has(k) ? ' on' : ''}" aria-pressed="${chosen.has(k)}" onclick="${action}('${k}')">${t('tag_' + k)}</button>`).join('');
+const flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
+let newTags = new Set(), editing = null; // editing: الطلب المفتوح لتعديل ملاحظاته
+function drawTags() { $('tags').innerHTML = tagButtons(newTags, 'toggleNewTag'); }
+function toggleNewTag(k) { flip(newTags, k); drawTags(); }
+function editNotes(id) {
+  const o = orders.find(x => x.id === id);
+  editing = editing?.id === id ? null : { id, tags: new Set(o.tags || []), note: o.note || '' };
+  list();
+}
+function toggleEditTag(k) { flip(editing.tags, k); list(); }
+async function saveNotes() {
+  if (await change(editing.id, { tags: [...editing.tags], note: editing.note.trim() })) editing = null;
+}
+const notesView = o => (o.tags?.length ? `<div class="chips">${o.tags.map(k => `<span class="tag ${k}">${t('tag_' + k)}</span>`).join('')}</div>` : '')
+  + (o.note ? `<p class="note">${esc(o.note)}</p>` : '');
+const notesEditor = o => editing?.id !== o.id ? '' : `<div class="chips">${tagButtons(editing.tags, 'toggleEditTag')}</div>
+    <input maxlength="300" aria-label="${t('note_input')}" placeholder="${t('note_input')}" value="${esc(editing.note)}" oninput="editing.note=this.value">
+    <button onclick="saveNotes()">${t('save_notes')}</button>`;
 
 /* ===== الطلبات ===== */
 const STATUSES = ['received', 'ready', 'delivered'];
@@ -271,6 +294,7 @@ function card(o) {
   const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
   const ready = t('ready_message', { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
   return `<div class="order${late ? ' late' : ''}"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
+    ${notesView(o)}
     ${searching ? `<small>${t('status_' + o.status)}</small>` : ''}
     <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><a class="call" href="tel:+${intl(o.customer_phone)}">${t('call')}</a></div><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
     ${open ? `<label class="due">${late ? t('late') + ' ' : ''}${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>`
@@ -278,7 +302,8 @@ function card(o) {
     <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? t('remaining_amount', { amount: money(rest) }) : t('paid_full')}</span></div>
     ${rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>` : ''}
     ${o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">${t('mark_ready')}</button>` : ''}
-    ${o.status === 'ready' ? `<a target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, ready))}">${t('notify_ready')}</a><button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : ''}</div>`;
+    ${o.status === 'ready' ? `<a target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, ready))}">${t('notify_ready')}</a><button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : ''}
+    ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}</div>`;
 }
 async function change(id, patch) {
   const question = 'paid' in patch ? t('confirm_rest', { id, method: t(patch.pay_method) })
@@ -288,6 +313,7 @@ async function change(id, patch) {
   const { error } = await db.from('orders').update(patch).eq('id', id).select('id').single();
   if (error) return fail('fail_save_change', error);
   load();
+  return true;
 }
 
 /* ===== الأسعار ===== */
@@ -405,6 +431,7 @@ $('back').onclick = () => { say(''); refresh(); };
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 translatePage();
 resetDue();
+drawTags();
 useCatalog(DEFAULTS);
 // عند الخروج (حتى من تبويب آخر) نعيد تحميل الصفحة حتى لا تبقى بيانات الحساب السابق
 db.auth.onAuthStateChange(event => {
