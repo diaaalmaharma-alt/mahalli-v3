@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '19';
+const STRINGS_VERSION = '20';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',

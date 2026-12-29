@@ -1,4 +1,4 @@
-:root{--v:"19"}
+:root{--v:"20"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#020617,#0f172a 55%,#022c22);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -91,3 +91,4 @@ button.link{background:none;color:#475569;text-decoration:underline;padding:4px 
 .fix-line{display:flex;justify-content:space-between;align-items:center;gap:8px}.fix-line>span:first-child{min-width:0;overflow-wrap:anywhere}.fix-line small{display:block;color:#059669;font-weight:700}
 #fixsum{display:grid;gap:6px}.fix-box .pay input{min-width:0}
 .history{display:grid;gap:4px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;font-size:13px;overflow-wrap:anywhere}.history s{color:#b91c1c}
+.nav{display:flex}.nav button{flex:1 1 auto;white-space:nowrap;padding-inline:4px}
