@@ -1,4 +1,4 @@
-const APP_VERSION = '10';
+const APP_VERSION = '12';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -333,30 +333,35 @@ const opened = new Set();
 function toggleCard(id) {
   opened.has(id) ? opened.delete(id) : opened.add(id);
   const el = $('order' + id), isOpen = el.classList.toggle('open', opened.has(id));
-  el.querySelector('.more').setAttribute('aria-expanded', isOpen);
+  el.querySelector('.who').setAttribute('aria-expanded', isOpen);
 }
 function cardTap(event, id) {
-  if (!event.target.closest('a, button, input, select, label, .details')) toggleCard(id);
+  if (!event.target.closest('a, button:not(.who), input, select, label, .details')) toggleCard(id);
+}
+// "تسليم وقبض" يبدّل صف الأزرار باختيار طريقة الدفع، دون نافذة تأكيد
+let paying = null;
+function askPay(id) { paying = id; list(); }
+function payRest(id, method) {
+  const o = orders.find(x => x.id === id);
+  paying = null; list();
+  change(id, { ...(o.status !== 'delivered' && { status: 'delivered' }), paid: +o.total, pay_method: method }, true);
 }
 function card(o) {
   const rest = round(o.total - o.paid);
   const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
   const messageKey = { received: 'progress_message', ready: 'ready_message', delivered: 'delivered_message' }[o.status];
   const message = t(messageKey, { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
-  // قبض المبلغ المتبقي كاملاً، مع التسليم أو من دونه
-  const pay = (method, extra) => `onclick="change(${o.id},{${extra}paid:${+o.total},pay_method:'${method}'})"`;
-  const amount = { amount: money(rest) };
-  const actions = (o.status === 'received' ? `<button class="alt" onclick="change(${o.id},{status:'ready'})">${t('mark_ready')}</button>` : '')
-    + `<a class="notify" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">${t('whatsapp')}</a>`
-    + (rest > 0 ? ['cash', 'cliq'].map(m => `<button class="${m}" ${pay(m, open ? "status:'delivered'," : '')}>${t((open ? 'deliver_' : 'collect_') + m, amount)}</button>`).join('')
-      : open ? `<button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '');
+  const main = rest > 0 ? `<button class="main" onclick="askPay(${o.id})">${t(open ? 'deliver_collect' : 'collect')}</button>`
+    : open ? `<button class="main" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
+  const actions = paying === o.id
+    ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
+    : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '')
+      + `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">💬</a>`;
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
-    <div class="sum"><b class="who">#${o.id} ${esc(o.customer_name)}</b><a class="call" href="tel:+${intl(o.customer_phone)}">${t('call')}</a></div>
+    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}" onclick="toggleCard(${o.id})">#${o.id} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span></span><b class="money">${rest > 0 ? money(rest) : t('paid_full')}</b></div>
+    ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
     ${notesView(o)}
-    <div><span class="tag state-${o.status}">${t('status_' + o.status)}</span></div>
-    <div class="sum"><span class="due">${late ? t('late') + ' ' : ''}${o.due_date ? `${t('due_date')}: ${dmy(o.due_date)}` : ''}</span><b>${rest > 0 ? t('remaining_amount', { amount: money(rest) }) : t('paid_full')}</b></div>
     <div class="actions">${actions}</div>
-    <button class="alt more" aria-expanded="${opened.has(o.id)}" onclick="toggleCard(${o.id})">${t('details')}</button>
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
@@ -371,12 +376,12 @@ function confirmText(id, patch) {
   const o = orders.find(x => x.id === id), rest = o ? round(o.total - o.paid) : 0;
   const delivering = patch.status === 'delivered';
   const vars = { id, amount: money(rest), method: patch.pay_method ? t(patch.pay_method) : '' };
-  if ('paid' in patch) return t(delivering ? 'confirm_deliver_pay' : 'confirm_rest', vars);
+  if ('paid' in patch) return t('confirm_rest', vars);
   if (delivering) return t(rest > 0 ? 'confirm_deliver_debt' : 'confirm_deliver', vars);
   return '';
 }
-async function change(id, patch) {
-  const question = confirmText(id, patch);
+async function change(id, patch, confirmed = false) {
+  const question = !confirmed && confirmText(id, patch);
   if (question && !confirm(question)) return;
   say('');
   const { error } = await db.from('orders').update(patch).eq('id', id).select('id').single();

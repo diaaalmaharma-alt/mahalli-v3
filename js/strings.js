@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '10';
+const STRINGS_VERSION = '12';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -79,20 +79,19 @@ const STRINGS = {
     no_orders: 'لا توجد طلبات هنا.',
     no_results: 'لا توجد نتائج.',
     late: 'متأخر!',
-    paid_full: 'مدفوع ✅',
-    call: '📞 اتصال',
-    details: 'التفاصيل',
-    remaining_amount: 'المتبقي {amount}',
     receive_rest: 'قبض دون تسليم',
-    whatsapp: 'واتساب',
-    deliver_cash: 'تسليم وقبض {amount} نقداً',
-    deliver_cliq: 'تسليم وقبض {amount} كليك',
-    collect_cash: 'قبض {amount} نقداً',
-    collect_cliq: 'قبض {amount} كليك',
     deliver_debt: 'تسليم دون قبض (دين)',
+    deliver_collect: 'تسليم وقبض',
+    collect: 'قبض المبلغ',
+    ready_short: 'جاهز ✓',
+    how_paid: 'كيف دفع {amount}؟',
+    paid_full: 'مدفوع ✓',
+    due_short: 'التسليم {date}',
+    call: 'اتصال',
+    whatsapp: 'واتساب',
     delivered_done: 'تم تسليم الطلب رقم {id} ✅',
     mark_ready: 'أصبح جاهزاً',
-    deliver: 'تسليم إلى الزبون',
+    deliver: 'تسليم',
 
     edit_item_name: 'اسم الصنف',
     edit_price: 'السعر',
@@ -136,7 +135,6 @@ const STRINGS = {
     banner_days: 'الأيام المتبقية في الاشتراك: {days}',
 
     confirm_rest: 'هل أنت متأكد من قبض {amount} ({method})؟ (طلب رقم {id})',
-    confirm_deliver_pay: 'تسليم الطلب رقم {id} وقبض {amount} ({method})؟',
     confirm_deliver_debt: 'تسليم الطلب رقم {id} دون قبض؟ سيُسجَّل مبلغ {amount} ديناً على الزبون.',
     confirm_deliver: 'هل أنت متأكد من تسليم الطلب إلى الزبون؟ (طلب رقم {id})',
     confirm_remove: 'هل أنت متأكد من إزالة الموظف {email}؟',
