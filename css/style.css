@@ -1,4 +1,4 @@
-:root{--v:"8"}
+:root{--v:"10"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#020617,#0f172a 55%,#022c22);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -38,7 +38,7 @@ body.wide .card{max-width:600px}
 #list,#shops{display:grid;gap:8px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))}
 .order{cursor:pointer;align-content:start}
 .order .who{overflow-wrap:anywhere}
-.order .actions{display:flex;gap:6px}.actions>*{flex:1}.order a.notify{background:#dcfce7;border-radius:12px;padding:10px;text-decoration:none;display:grid;place-items:center}
+.order .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.actions>*{font-size:13px;padding:10px 4px}.actions>:last-child:nth-child(odd){grid-column:1/-1}.order a.notify{background:#dcfce7;border-radius:12px;padding:10px;text-decoration:none;display:grid;place-items:center}
 .order .more{padding:6px;font-size:13px;background:transparent;color:#475569}
 .more::after{content:' ▾'}.open .more::after{content:' ▴'}
 .details{display:none;gap:8px;cursor:auto}.order.open .details{display:grid}
@@ -57,3 +57,5 @@ body.wide .card{max-width:600px}
   #pricesview,#reportview,#staffview,.nav,#ordersview>.tabs,#search{width:100%;max-width:600px;justify-self:center}
 }
 .order .due,.order .due+b{font-size:13px}.order .due+b{white-space:nowrap}
+.tag.state-received{background:#e2e8f0;color:#334155}.tag.state-ready{background:#059669;color:#fff}.tag.state-delivered{background:#f1f5f9;color:#475569}
+.actions button.cliq{background:#1d4ed8}

@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '8';
+const STRINGS_VERSION = '10';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -70,6 +70,8 @@ const STRINGS = {
     width: 'العرض',
 
     search: 'ابحث بالاسم أو رقم الهاتف أو رقم الطلب',
+    filter_active: 'النشطة',
+    filter_delivered: 'تم التسليم',
     status_received: 'قيد العمل',
     status_ready: 'جاهز',
     status_delivered: 'تم التسليم',
@@ -81,9 +83,15 @@ const STRINGS = {
     call: '📞 اتصال',
     details: 'التفاصيل',
     remaining_amount: 'المتبقي {amount}',
-    receive_rest: 'استلام المبلغ المتبقي',
+    receive_rest: 'قبض دون تسليم',
+    whatsapp: 'واتساب',
+    deliver_cash: 'تسليم وقبض {amount} نقداً',
+    deliver_cliq: 'تسليم وقبض {amount} كليك',
+    collect_cash: 'قبض {amount} نقداً',
+    collect_cliq: 'قبض {amount} كليك',
+    deliver_debt: 'تسليم دون قبض (دين)',
+    delivered_done: 'تم تسليم الطلب رقم {id} ✅',
     mark_ready: 'أصبح جاهزاً',
-    notify_ready: 'إبلاغ الزبون عبر واتساب',
     deliver: 'تسليم إلى الزبون',
 
     edit_item_name: 'اسم الصنف',
@@ -127,7 +135,9 @@ const STRINGS = {
     banner_last_day: 'اليوم هو آخر يوم في الاشتراك.',
     banner_days: 'الأيام المتبقية في الاشتراك: {days}',
 
-    confirm_rest: 'هل أنت متأكد من استلام المبلغ المتبقي ({method})؟ (طلب رقم {id})',
+    confirm_rest: 'هل أنت متأكد من قبض {amount} ({method})؟ (طلب رقم {id})',
+    confirm_deliver_pay: 'تسليم الطلب رقم {id} وقبض {amount} ({method})؟',
+    confirm_deliver_debt: 'تسليم الطلب رقم {id} دون قبض؟ سيُسجَّل مبلغ {amount} ديناً على الزبون.',
     confirm_deliver: 'هل أنت متأكد من تسليم الطلب إلى الزبون؟ (طلب رقم {id})',
     confirm_remove: 'هل أنت متأكد من إزالة الموظف {email}؟',
     confirm_extend: 'هل أنت متأكد من إضافة {period} لمحل "{shop}" ({email})؟',
@@ -136,6 +146,8 @@ const STRINGS = {
     receipt: '{shop}\nإيصال الطلب رقم {id}\nالزبون: {name}\n{items}\nالمجموع: {total}\nالمدفوع: {paid}\nالمتبقي: {rest}\nموعد التسليم: {due}',
     ready_message: '{shop}: طلبكم رقم {id} جاهز للاستلام.',
     ready_rest: ' المبلغ المتبقي: {amount}',
+    progress_message: '{shop}: طلبكم رقم {id} قيد العمل.',
+    delivered_message: '{shop}: بخصوص طلبكم رقم {id}.',
 
     check_email_confirm: 'تحقّق من بريدك واضغط رابط التأكيد، ثم سجّل الدخول. إذا كان لديك حساب سابق، اضغط تسجيل الدخول.',
     reset_needs_email: 'اكتب بريدك في الخانة أعلاه، ثم اضغط "هل نسيت كلمة المرور؟".',

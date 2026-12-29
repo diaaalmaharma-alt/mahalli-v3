@@ -1,4 +1,4 @@
-const APP_VERSION = '8';
+const APP_VERSION = '10';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -214,8 +214,8 @@ function addCustom() {
   say(''); addCarpet(l, w);
 }
 function bill() {
-  const items = catalog.items.map(({ name, price }, i) => ({ name, price, qty: qty[i] || 0 })).filter(x => x.qty > 0)
-    .concat(Object.values(carpets).map(c => ({ name: carpetName(c.l, c.w), price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })));
+  const items = catalog.items.map(({ name, price, cat }, i) => ({ name, price, cat, qty: qty[i] || 0 })).filter(x => x.qty > 0)
+    .concat(Object.values(carpets).map(c => ({ name: carpetName(c.l, c.w), cat: CARPETS, price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })));
   const sub = round(items.reduce((a, x) => a + round(x.price * x.qty), 0));
   const discount = Math.min(sub, Math.max(0, round(+$('disc').value || 0)));
   const total = round(sub - discount);
@@ -288,18 +288,20 @@ const notesEditor = o => editing?.id !== o.id ? '' : `<div class="chips">${tagBu
     <button onclick="saveNotes()">${t('save_notes')}</button>`;
 
 /* ===== الطلبات ===== */
-const STATUSES = ['received', 'ready', 'delivered'];
-let filter = 'received', orders = [], searching = '', latest = 0, timer;
+const FILTERS = ['active', 'delivered'];
+let filter = 'active', orders = [], searching = '', latest = 0, timer;
 // نمط بحث للأسماء: لا يفرّق بين ا أ إ آ، ولا ة ه، ولا ى ي
 const loose = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/g, '[اأإآ]').replace(/[ةه]/g, '[ةه]').replace(/[ىي]/g, '[ىي]');
 async function load() {
   const mine = ++latest, term = $('search').value.trim();
   $('list').textContent = t('loading');
   const base = () => db.from('orders').select('*').eq('shop_id', shop.shop_id);
-  const top = q => q.order('id', { ascending: false }).limit(100);
+  // النشطة: الأقرب موعداً (والمتأخر) أولاً. غيرها: الأحدث أولاً
+  const top = q => (!term && filter === 'active' ? q.order('due_date', { ascending: true, nullsFirst: false }) : q)
+    .order('id', { ascending: false }).limit(!term && filter === 'active' ? 200 : 100);
   const num = digits(term);
   let query = base(), exact = null; // exact: الطلب المطابق رقمه، يظهر أولاً
-  if (!term) query = query.eq('status', filter);
+  if (!term) query = filter === 'active' ? query.in('status', ['received', 'ready']) : query.eq('status', 'delivered');
   else if (/^#?[0-9٠-٩\s+-]+$/.test(term) && num) {
     // # أو خانة واحدة: رقم طلب فقط. خانتان أو 3: رقم طلب أو آخر الهاتف. أكثر: رقم طلب أو أي جزء من الهاتف
     if (term.startsWith('#') || num.length < 2) query = query.eq('id', num);
@@ -321,9 +323,9 @@ async function load() {
 }
 $('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
 function list() {
-  $('filters').innerHTML = STATUSES.map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('status_' + k)}</button>`).join('');
+  $('filters').innerHTML = FILTERS.map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('filter_' + k)}</button>`).join('');
   $('filters').hidden = !!searching;
-  $('list').innerHTML = orders.filter(o => searching || o.status === filter).map(card).join('')
+  $('list').innerHTML = orders.filter(o => searching || (filter === 'delivered') === (o.status === 'delivered')).map(card).join('')
     || t(searching ? 'no_results' : 'no_orders');
 }
 // البطاقة مختصرة، والتفاصيل تظهر باللمس. لا نعيد رسم القائمة حتى لا تضيع اختيارات البطاقة
@@ -339,32 +341,47 @@ function cardTap(event, id) {
 function card(o) {
   const rest = round(o.total - o.paid);
   const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
-  const ready = t('ready_message', { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
-  const main = o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">${t('mark_ready')}</button>`
-    : o.status === 'ready' ? `<a class="notify" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, ready))}">${t('notify_ready')}</a><button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
+  const messageKey = { received: 'progress_message', ready: 'ready_message', delivered: 'delivered_message' }[o.status];
+  const message = t(messageKey, { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
+  // قبض المبلغ المتبقي كاملاً، مع التسليم أو من دونه
+  const pay = (method, extra) => `onclick="change(${o.id},{${extra}paid:${+o.total},pay_method:'${method}'})"`;
+  const amount = { amount: money(rest) };
+  const actions = (o.status === 'received' ? `<button class="alt" onclick="change(${o.id},{status:'ready'})">${t('mark_ready')}</button>` : '')
+    + `<a class="notify" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">${t('whatsapp')}</a>`
+    + (rest > 0 ? ['cash', 'cliq'].map(m => `<button class="${m}" ${pay(m, open ? "status:'delivered'," : '')}>${t((open ? 'deliver_' : 'collect_') + m, amount)}</button>`).join('')
+      : open ? `<button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '');
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
     <div class="sum"><b class="who">#${o.id} ${esc(o.customer_name)}</b><a class="call" href="tel:+${intl(o.customer_phone)}">${t('call')}</a></div>
     ${notesView(o)}
-    ${searching ? `<small>${t('status_' + o.status)}</small>` : ''}
+    <div><span class="tag state-${o.status}">${t('status_' + o.status)}</span></div>
     <div class="sum"><span class="due">${late ? t('late') + ' ' : ''}${o.due_date ? `${t('due_date')}: ${dmy(o.due_date)}` : ''}</span><b>${rest > 0 ? t('remaining_amount', { amount: money(rest) }) : t('paid_full')}</b></div>
-    ${main ? `<div class="actions">${main}</div>` : ''}
+    <div class="actions">${actions}</div>
     <button class="alt more" aria-expanded="${opened.has(o.id)}" onclick="toggleCard(${o.id})">${t('details')}</button>
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
       <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>
       ${open ? `<label>${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>` : ''}
-      ${rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>` : ''}
+      ${open && rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>
+      <button class="alt" onclick="change(${o.id},{status:'delivered'})">${t('deliver_debt')}</button>` : ''}
       ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
     </div></div>`;
 }
+function confirmText(id, patch) {
+  const o = orders.find(x => x.id === id), rest = o ? round(o.total - o.paid) : 0;
+  const delivering = patch.status === 'delivered';
+  const vars = { id, amount: money(rest), method: patch.pay_method ? t(patch.pay_method) : '' };
+  if ('paid' in patch) return t(delivering ? 'confirm_deliver_pay' : 'confirm_rest', vars);
+  if (delivering) return t(rest > 0 ? 'confirm_deliver_debt' : 'confirm_deliver', vars);
+  return '';
+}
 async function change(id, patch) {
-  const question = 'paid' in patch ? t('confirm_rest', { id, method: t(patch.pay_method) })
-    : patch.status === 'delivered' ? t('confirm_deliver', { id }) : '';
+  const question = confirmText(id, patch);
   if (question && !confirm(question)) return;
   say('');
   const { error } = await db.from('orders').update(patch).eq('id', id).select('id').single();
   if (error) return fail('fail_save_change', error);
+  if (patch.status === 'delivered') say(t('delivered_done', { id }));
   load();
   return true;
 }
