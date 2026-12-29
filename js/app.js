@@ -1,4 +1,4 @@
-const APP_VERSION = '6';
+const APP_VERSION = '8';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -61,6 +61,7 @@ Object.assign(TEXT_VARS, {
 /* ===== أدوات ===== */
 const $ = id => document.getElementById(id);
 const say = text => $('msg').textContent = text;
+$('msg').onclick = () => say('');
 const fail = (key, error) => say(t(key, { reason: errText(error) }));
 const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
 const round = v => Math.round(v * 100) / 100;
@@ -227,13 +228,14 @@ function totals() {
     + (b.discount ? `<div class="sum"><span>${t('discount')}</span><span>${money(b.discount)}</span></div>` : '')
     + (b.paid ? `<div class="sum"><span>${t('remaining')}</span><span>${money(round(b.total - b.paid))}</span></div>` : '');
   $('total').textContent = money(b.total);
+  $('bill').hidden = !b.items.length;
 }
 function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
 function draw() {
   $('tabs').innerHTML = Object.keys(CATEGORIES).map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()">${catName(c)}</button>`).join('');
   $('items').innerHTML = catalog.items.map(({ name, price, cat: c }, i) => c !== cat ? '' : `<div class="item"><span>${esc(name)}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
   if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">${t('add')}</button></span></div>`).join('')
-    + `<b>${t('custom_size')}</b><div class="item"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
+    + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
   totals();
 }
 $('disc').oninput = $('paid').oninput = totals;
@@ -324,21 +326,37 @@ function list() {
   $('list').innerHTML = orders.filter(o => searching || o.status === filter).map(card).join('')
     || t(searching ? 'no_results' : 'no_orders');
 }
+// البطاقة مختصرة، والتفاصيل تظهر باللمس. لا نعيد رسم القائمة حتى لا تضيع اختيارات البطاقة
+const opened = new Set();
+function toggleCard(id) {
+  opened.has(id) ? opened.delete(id) : opened.add(id);
+  const el = $('order' + id), isOpen = el.classList.toggle('open', opened.has(id));
+  el.querySelector('.more').setAttribute('aria-expanded', isOpen);
+}
+function cardTap(event, id) {
+  if (!event.target.closest('a, button, input, select, label, .details')) toggleCard(id);
+}
 function card(o) {
   const rest = round(o.total - o.paid);
   const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
   const ready = t('ready_message', { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
-  return `<div class="order${late ? ' late' : ''}"><div class="sum"><b>#${o.id} ${esc(o.customer_name)}</b><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
+  const main = o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">${t('mark_ready')}</button>`
+    : o.status === 'ready' ? `<a class="notify" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, ready))}">${t('notify_ready')}</a><button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
+  return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
+    <div class="sum"><b class="who">#${o.id} ${esc(o.customer_name)}</b><a class="call" href="tel:+${intl(o.customer_phone)}">${t('call')}</a></div>
     ${notesView(o)}
     ${searching ? `<small>${t('status_' + o.status)}</small>` : ''}
-    <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><a class="call" href="tel:+${intl(o.customer_phone)}">${t('call')}</a></div><span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
-    ${open ? `<label class="due">${late ? t('late') + ' ' : ''}${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>`
-      : o.due_date ? `<span>${t('due_date')}: ${dmy(o.due_date)}</span>` : ''}
-    <div class="sum"><b>${money(+o.total)}</b><span>${rest > 0 ? t('remaining_amount', { amount: money(rest) }) : t('paid_full')}</span></div>
-    ${rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>` : ''}
-    ${o.status === 'received' ? `<button onclick="change(${o.id},{status:'ready'})">${t('mark_ready')}</button>` : ''}
-    ${o.status === 'ready' ? `<a target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, ready))}">${t('notify_ready')}</a><button onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : ''}
-    ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}</div>`;
+    <div class="sum"><span class="due">${late ? t('late') + ' ' : ''}${o.due_date ? `${t('due_date')}: ${dmy(o.due_date)}` : ''}</span><b>${rest > 0 ? t('remaining_amount', { amount: money(rest) }) : t('paid_full')}</b></div>
+    ${main ? `<div class="actions">${main}</div>` : ''}
+    <button class="alt more" aria-expanded="${opened.has(o.id)}" onclick="toggleCard(${o.id})">${t('details')}</button>
+    <div class="details">
+      <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
+      <span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
+      <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>
+      ${open ? `<label>${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>` : ''}
+      ${rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>` : ''}
+      ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
+    </div></div>`;
 }
 async function change(id, patch) {
   const question = 'paid' in patch ? t('confirm_rest', { id, method: t(patch.pay_method) })

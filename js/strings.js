@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '6';
+const STRINGS_VERSION = '8';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -34,10 +34,10 @@ const STRINGS = {
     admin_button: 'إدارة المحلات',
 
     customer_name: 'اسم الزبون',
-    customer_phone: 'رقم الهاتف {phoneExample}',
+    phone_short: '{phoneExample}',
     total: 'المجموع',
     discount_input: 'الخصم ({currency})',
-    paid_input: 'المدفوع الآن أو العربون ({currency})',
+    paid_input: 'المدفوع / العربون ({currency})',
     discount: 'الخصم',
     remaining: 'المتبقي',
     pay_method: 'طريقة الدفع',
@@ -79,6 +79,7 @@ const STRINGS = {
     late: 'متأخر!',
     paid_full: 'مدفوع ✅',
     call: '📞 اتصال',
+    details: 'التفاصيل',
     remaining_amount: 'المتبقي {amount}',
     receive_rest: 'استلام المبلغ المتبقي',
     mark_ready: 'أصبح جاهزاً',
