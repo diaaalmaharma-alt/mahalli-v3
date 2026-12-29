@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '12';
+const STRINGS_VERSION = '13';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -75,6 +75,8 @@ const STRINGS = {
     status_received: 'قيد العمل',
     status_ready: 'جاهز',
     status_delivered: 'تم التسليم',
+    status_cancelled: 'ملغى',
+    filter_cancelled: 'الملغاة',
     loading: 'جارٍ التحميل...',
     no_orders: 'لا توجد طلبات هنا.',
     no_results: 'لا توجد نتائج.',
@@ -89,6 +91,21 @@ const STRINGS = {
     due_short: 'التسليم {date}',
     call: 'اتصال',
     whatsapp: 'واتساب',
+    cancel_order: 'إلغاء الطلب',
+    cancel_reason: 'سبب الإلغاء (إجباري)',
+    refund_question: 'هل أُعيد المبلغ {amount} إلى الزبون؟',
+    refund_choose: 'اختر الإجابة',
+    refund_cash: 'نعم، نقداً',
+    refund_cliq: 'نعم، عبر كليك',
+    refund_no: 'لا، يبقى مقبوضاً',
+    confirm_cancel: 'تأكيد الإلغاء',
+    keep_order: 'تراجع',
+    need_reason: 'اكتب سبب الإلغاء.',
+    need_refund: 'حدّد هل أُعيد المبلغ للزبون.',
+    cancelled_done: 'تم إلغاء الطلب رقم {id}',
+    cancelled_info: 'أُلغي في {date}. السبب: {reason}',
+    cancelled_kept: 'مقبوض {amount}',
+    fail_cancel: 'لم يُلغَ الطلب: {reason}',
     delivered_done: 'تم تسليم الطلب رقم {id} ✅',
     mark_ready: 'أصبح جاهزاً',
     deliver: 'تسليم',
@@ -194,6 +211,8 @@ const STRINGS = {
     err_no_staff: 'لم يتم العثور على الموظف.',
     err_inactive: 'اشتراك المحل غير فعّال.',
     err_no_shop: 'لم يتم العثور على المحل.',
+    err_cancelled: 'هذا الطلب ملغى.',
+    err_order_not_found: 'لم يتم العثور على الطلب.',
     err_unknown: 'خطأ غير متوقع ({message})'
   }
 };
@@ -210,6 +229,7 @@ const SERVER_ERRORS = [
   [/row-level security|permission denied|owner only|admin only/i, 'err_denied'],
   [/بس صاحب المحل/, 'err_owner_only'], [/مربوط بمحل/, 'err_already_member'], [/الرمز غلط/, 'err_bad_code'],
   [/ما لقينا هالموظف/, 'err_no_staff'], [/مش مفعّل/, 'err_inactive'], [/ما لقينا المحل/, 'err_no_shop'],
+  [/order_cancelled/, 'err_cancelled'], [/order_not_found/, 'err_order_not_found'], [/reason_required/, 'need_reason'],
   [/failed to fetch|networkerror/i, 'offline']
 ];
 function errText(error) {

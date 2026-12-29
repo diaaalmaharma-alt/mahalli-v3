@@ -1,4 +1,4 @@
-:root{--v:"12"}
+:root{--v:"13"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#020617,#0f172a 55%,#022c22);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -63,3 +63,5 @@ body.wide .card{max-width:600px}
 }
 .tag.state-received{background:#e2e8f0;color:#334155}.tag.state-ready{background:#059669;color:#fff}.tag.state-delivered{background:#f1f5f9;color:#475569}
 .order .actions button{white-space:nowrap;padding-inline:10px}
+.tag.state-cancelled{background:#b91c1c;color:#fff}button.danger{background:#b91c1c;color:#fff}button.alt.danger{background:#fef2f2;color:#b91c1c}
+.cancel-box{display:grid;gap:8px;border:2px solid #b91c1c;border-radius:12px;padding:10px}.cancel-info{color:#b91c1c;font-size:13px;font-weight:700;overflow-wrap:anywhere}

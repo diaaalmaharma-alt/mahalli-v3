@@ -1,4 +1,4 @@
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,7 +19,7 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'editPrices', 'viewReport', 'manageStaff', 'inviteStaff'],
+  owner: ['createOrder', 'viewOrders', 'cancelOrder', 'editPrices', 'viewReport', 'manageStaff', 'inviteStaff'],
   staff: ['createOrder', 'viewOrders']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff'];
@@ -288,7 +288,10 @@ const notesEditor = o => editing?.id !== o.id ? '' : `<div class="chips">${tagBu
     <button onclick="saveNotes()">${t('save_notes')}</button>`;
 
 /* ===== الطلبات ===== */
-const FILTERS = ['active', 'delivered'];
+// الملغاة تظهر لمن يملك صلاحية الإلغاء
+const filters = () => ['active', 'delivered', ...(can('cancelOrder') ? ['cancelled'] : [])];
+const isOpen = o => o.status === 'received' || o.status === 'ready';
+const inFilter = o => filter === 'active' ? isOpen(o) : o.status === filter;
 let filter = 'active', orders = [], searching = '', latest = 0, timer;
 // نمط بحث للأسماء: لا يفرّق بين ا أ إ آ، ولا ة ه، ولا ى ي
 const loose = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/g, '[اأإآ]').replace(/[ةه]/g, '[ةه]').replace(/[ىي]/g, '[ىي]');
@@ -301,7 +304,7 @@ async function load() {
     .order('id', { ascending: false }).limit(!term && filter === 'active' ? 200 : 100);
   const num = digits(term);
   let query = base(), exact = null; // exact: الطلب المطابق رقمه، يظهر أولاً
-  if (!term) query = filter === 'active' ? query.in('status', ['received', 'ready']) : query.eq('status', 'delivered');
+  if (!term) query = filter === 'active' ? query.in('status', ['received', 'ready']) : query.eq('status', filter);
   else if (/^#?[0-9٠-٩\s+-]+$/.test(term) && num) {
     // # أو خانة واحدة: رقم طلب فقط. خانتان أو 3: رقم طلب أو آخر الهاتف. أكثر: رقم طلب أو أي جزء من الهاتف
     if (term.startsWith('#') || num.length < 2) query = query.eq('id', num);
@@ -323,9 +326,10 @@ async function load() {
 }
 $('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
 function list() {
-  $('filters').innerHTML = FILTERS.map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('filter_' + k)}</button>`).join('');
+  $('filters').style.gridTemplateColumns = `repeat(${filters().length},1fr)`;
+  $('filters').innerHTML = filters().map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('filter_' + k)}</button>`).join('');
   $('filters').hidden = !!searching;
-  $('list').innerHTML = orders.filter(o => searching || (filter === 'delivered') === (o.status === 'delivered')).map(card).join('')
+  $('list').innerHTML = orders.filter(o => searching || inFilter(o)).map(card).join('')
     || t(searching ? 'no_results' : 'no_orders');
 }
 // البطاقة مختصرة، والتفاصيل تظهر باللمس. لا نعيد رسم القائمة حتى لا تضيع اختيارات البطاقة
@@ -346,22 +350,45 @@ function payRest(id, method) {
   paying = null; list();
   change(id, { ...(o.status !== 'delivered' && { status: 'delivered' }), paid: +o.total, pay_method: method }, true);
 }
+/* إلغاء الطلب: للمالك، بسبب إجباري. لا يُمسح شيء */
+let cancelling = null;
+function askCancel(id) { cancelling = id && { id, reason: '', refund: '' }; list(); }
+function cancelBox(o) {
+  if (!can('cancelOrder') || o.status === 'cancelled') return '';
+  if (cancelling?.id !== o.id) return `<button class="alt danger" onclick="askCancel(${o.id})">${t('cancel_order')}</button>`;
+  const option = (value, key) => `<option value="${value}"${cancelling.refund === value ? ' selected' : ''}>${t(key)}</option>`;
+  return `<div class="cancel-box">
+    <input maxlength="300" aria-label="${t('cancel_reason')}" placeholder="${t('cancel_reason')}" value="${esc(cancelling.reason)}" oninput="cancelling.reason=this.value">
+    ${+o.paid > 0 ? `<label>${t('refund_question', { amount: money(+o.paid) })}<select onchange="cancelling.refund=this.value">${option('', 'refund_choose')}${option('cash', 'refund_cash')}${option('cliq', 'refund_cliq')}${option('no', 'refund_no')}</select></label>` : ''}
+    <div class="pay"><button class="danger" onclick="cancelOrder()">${t('confirm_cancel')}</button><button class="alt" onclick="askCancel(null)">${t('keep_order')}</button></div></div>`;
+}
+async function cancelOrder() {
+  const { id, reason, refund } = cancelling, o = orders.find(x => x.id === id);
+  say('');
+  if (!reason.trim()) return say(t('need_reason'));
+  if (+o.paid > 0 && !refund) return say(t('need_refund'));
+  const { error } = await db.rpc('cancel_order', { order_id: id, reason: reason.trim(), refund: refund === 'cash' || refund === 'cliq' ? refund : null });
+  if (error) return fail('fail_cancel', error);
+  cancelling = null; say(t('cancelled_done', { id })); load();
+}
 function card(o) {
-  const rest = round(o.total - o.paid);
-  const open = o.status !== 'delivered', late = open && o.due_date && o.due_date < day();
-  const messageKey = { received: 'progress_message', ready: 'ready_message', delivered: 'delivered_message' }[o.status];
+  const cancelled = o.status === 'cancelled';
+  const rest = cancelled ? 0 : round(o.total - o.paid);
+  const open = isOpen(o), late = open && o.due_date && o.due_date < day();
+  const messageKey = { received: 'progress_message', ready: 'ready_message' }[o.status] || 'delivered_message';
   const message = t(messageKey, { shop: shop.shops.name, id: o.id }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
   const main = rest > 0 ? `<button class="main" onclick="askPay(${o.id})">${t(open ? 'deliver_collect' : 'collect')}</button>`
     : open ? `<button class="main" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
-  const actions = paying === o.id
+  const actions = cancelled ? '' : paying === o.id
     ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
     : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '')
       + `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">💬</a>`;
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
-    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}" onclick="toggleCard(${o.id})">#${o.id} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span></span><b class="money">${rest > 0 ? money(rest) : t('paid_full')}</b></div>
+    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}" onclick="toggleCard(${o.id})">#${o.id} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span></span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
+    ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
     ${notesView(o)}
-    <div class="actions">${actions}</div>
+    ${actions ? `<div class="actions">${actions}</div>` : ''}
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
@@ -370,6 +397,7 @@ function card(o) {
       ${open && rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>
       <button class="alt" onclick="change(${o.id},{status:'delivered'})">${t('deliver_debt')}</button>` : ''}
       ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
+      ${cancelBox(o)}
     </div></div>`;
 }
 function confirmText(id, patch) {
