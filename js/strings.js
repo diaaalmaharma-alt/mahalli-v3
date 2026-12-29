@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '18';
+const STRINGS_VERSION = '19';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -59,6 +59,8 @@ const STRINGS = {
     cat_carpets: 'سجاد',
     cat_sofas: 'كنب',
     cat_cars: 'سيارات',
+    item_line: '{name} (عدد {qty})',
+    item_line_price: '{name} (عدد {qty}، السعر {price})',
     carpet_name: 'سجادة {l}×{w}',
     quantity: 'الكمية',
     decrease: 'إنقاص',

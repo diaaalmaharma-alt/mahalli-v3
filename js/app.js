@@ -1,4 +1,4 @@
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -89,8 +89,9 @@ function validPhone(phone) {
   return n.startsWith(code + mobileStart) ? n.length === code.length + mobileLength : n.length >= 9 && n.length <= 15;
 }
 const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
+const itemLine = x => t('item_line', { name: x.name, qty: x.qty });
 const receiptLink = o => wa(o.customer_phone, t('receipt', { shop: shop.shops.name, id: o.id, name: o.customer_name,
-  items: o.items.map(x => `${x.name} × ${x.qty}`).join('\n'), total: money(+o.total), paid: money(+o.paid),
+  items: o.items.map(itemLine).join('\n'), total: money(+o.total), paid: money(+o.paid),
   rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' }));
 function translatePage() {
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
@@ -228,7 +229,7 @@ function bill() {
 }
 function totals() {
   const b = bill();
-  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${esc(x.name)} × ${x.qty} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="${t('decrease')}" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
+  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${esc(itemLine(x))} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="${t('decrease')}" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
     + (b.discount ? `<div class="sum"><span>${t('discount')}</span><span>${money(b.discount)}</span></div>` : '')
     + (b.paid ? `<div class="sum"><span>${t('remaining')}</span><span>${money(round(b.total - b.paid))}</span></div>` : '');
   $('total').textContent = money(b.total);
@@ -472,7 +473,7 @@ async function toggleHistory(id) {
 function historyView(o) {
   if (!o.edited_at || !can('viewEdits')) return '';
   const button = `<button class="alt" onclick="toggleHistory(${o.id})">${t(histories[o.id] ? 'hide_history' : 'show_history')}</button>`;
-  const lines = d => d.items.map(x => `${x.name} × ${x.qty} (${money(+x.price)})`).join('، ');
+  const lines = d => d.items.map(x => t('item_line_price', { name: x.name, qty: x.qty, price: money(+x.price) })).join('، ');
   return button + (histories[o.id] || []).map(({ edited_at, email, before: a, after: b }) => {
     const rows = [['customer_name', a.name, b.name], ['phone_label', a.phone, b.phone], ['items_label', lines(a), lines(b)],
       ['discount', money(+a.discount), money(+b.discount)], ['total', money(+a.total), money(+b.total)], ['paid_label', money(+a.paid), money(+b.paid)]]
@@ -500,7 +501,7 @@ function card(o) {
     ${actions ? `<div class="actions">${actions}</div>` : ''}
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
-      <span>${o.items.map(x => `${esc(x.name)} × ${esc(x.qty)}`).join('<br>')}</span>
+      <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
       <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>
       ${open ? `<label>${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>` : ''}
       ${open && rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>
