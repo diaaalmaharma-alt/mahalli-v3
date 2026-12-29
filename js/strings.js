@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '16';
+const STRINGS_VERSION = '17';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -232,6 +232,10 @@ const STRINGS = {
     kind_opening: 'رصيد البداية',
     kind_deposit: 'إيداع',
     kind_withdraw: 'سحب',
+    by_person: 'قبض حسب الموظف: {period}',
+    you: 'أنت',
+    former_staff: '{name} (سابق)',
+    unknown_person: 'غير معروف',
     moves_log: 'سجل حركة الدرج',
     amount_input: 'المبلغ ({currency})',
     short_note: 'ملاحظة (اختيارية)',

@@ -1,4 +1,4 @@
-:root{--v:"16"}
+:root{--v:"17"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#020617,#0f172a 55%,#022c22);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -72,6 +72,8 @@ button.tile{display:grid;gap:10px;justify-items:center;padding:20px 8px;backgrou
 .entry .actions a.notify{background:#dcfce7}
 button.link{background:none;color:#475569;text-decoration:underline;padding:4px 8px;font-size:12px;white-space:nowrap}
 .hint{color:#64748b;font-size:13px;text-align:center}
+.person{display:grid;grid-template-columns:minmax(0,1fr) 74px 74px;gap:6px;align-items:center}.person>:not(:first-child){text-align:center}
+.person span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person.head{font-size:12px;color:#64748b}
 @media (min-width:900px){
   #shops{grid-template-columns:repeat(3,minmax(0,1fr))}
   body.wide .card{max-width:1040px}

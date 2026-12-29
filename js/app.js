@@ -1,4 +1,4 @@
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -449,7 +449,7 @@ $('saveprices').onclick = async () => {
 /* ===== المالية: للمالك فقط. بطاقات مختصرة، وكل واحدة تفتح نافذتها ===== */
 const PERIODS = ['today', 'month', 'all'];
 const EXPENSE_CATS = ['rent', 'salaries', 'supplies', 'utilities', 'maintenance', 'transport', 'other'];
-let period = 'today', finWindow = null, finForm = null, fin, finExpenses = [], finMoves = [], finLatest = 0;
+let period = 'today', finWindow = null, finForm = null, fin, finExpenses = [], finMoves = [], finPeople = [], finLatest = 0;
 const periodStart = () => period === 'today' ? shopToday() : period === 'month' ? shopToday().slice(0, 8) + '01' : '2000-01-01';
 const sum = values => round(values.reduce((a, v) => a + +v, 0));
 async function finance() {
@@ -459,12 +459,13 @@ async function finance() {
   const results = await Promise.all([
     db.rpc('finance', { period }),
     db.from('expenses').select('*').eq('shop_id', shop.shop_id).gte('spent_on', from).order('spent_on', { ascending: false }).order('id', { ascending: false }).limit(200),
-    db.from('drawer_moves').select('*').eq('shop_id', shop.shop_id).gte('created_at', new Date(from + 'T00:00:00' + REGION.utcOffset).toISOString()).order('id', { ascending: false }).limit(100)
+    db.from('drawer_moves').select('*').eq('shop_id', shop.shop_id).gte('created_at', new Date(from + 'T00:00:00' + REGION.utcOffset).toISOString()).order('id', { ascending: false }).limit(100),
+    db.rpc('collections', { period })
   ]);
   if (mine !== finLatest) return;
   const error = results.find(r => r.error)?.error;
   if (error) { fin = null; $('financeview').textContent = ''; return fail('fail_finance', error); }
-  [fin, finExpenses, finMoves] = results.map(r => r.data);
+  [fin, finExpenses, finMoves, finPeople] = results.map(r => r.data);
   drawFinance();
 }
 function setPeriod(p) { period = p; finForm = null; finance(); }
@@ -496,8 +497,22 @@ function boxWindow() {
         : `<div class="pay"><button onclick="openForm('deposit')">${t('move_deposit')}</button><button class="alt" onclick="openForm('withdraw')">${t('move_withdraw')}</button></div>`)
     + `<div class="panel"><small>${t('box_movement', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cash_in))}${finRow(t('deposits'), money(+fin.deposits))}${finRow(t('withdrawals'), money(-fin.withdrawals))}${finRow(t('expenses_row'), money(-fin.cash_expenses))}${finRow(t('net'), money(cash), 'total')}</div>`
     + `<div class="panel"><small>${t('box_cliq', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cliq_in))}${finRow(t('expenses_row'), money(-fin.cliq_expenses))}${finRow(t('net'), money(round(fin.cliq_in - fin.cliq_expenses)), 'total')}</div>`
+    + peoplePanel()
     + (finMoves.length ? `<div class="panel"><small>${t('moves_log')}</small>${finMoves.map(m => finRow(`${t('kind_' + m.kind)} · ${new Date(m.created_at).toLocaleDateString('en-GB')}${m.note ? ' · ' + esc(m.note) : ''}`, money(+m.amount))).join('')}</div>` : '')
     + (unset || finForm || !can('recordMoney') ? '' : `<button class="link" onclick="openForm('opening')">${t('move_opening')}</button>`);
+}
+// سطر لكل شخص: النقد وكليك (الترجيعات مطروحة)
+function peoplePanel() {
+  if (!finPeople.length) return '';
+  const name = p => {
+    if (p.me) return t('you');
+    const short = p.email ? esc(p.email.split('@')[0]) : t('unknown_person');
+    return p.member || !p.email ? short : t('former_staff', { name: short });
+  };
+  const num = v => `<b dir="ltr" class="${v < 0 ? 'bad' : ''}">${(+v).toFixed(REGION.decimals)}</b>`;
+  return `<div class="panel people"><small>${t('by_person', { period: t('period_' + period) })}</small>
+    <div class="person head"><span></span><span>${t('cash')}</span><span>${t('cliq')}</span></div>
+    ${finPeople.map(p => `<div class="person"><span dir="auto">${name(p)}</span>${num(p.cash)}${num(p.cliq)}</div>`).join('')}</div>`;
 }
 function revenueWindow() {
   const cats = [...Object.keys(CATEGORIES), 'other'].filter(c => +fin.revenue[c]);
