@@ -1,4 +1,4 @@
-const APP_VERSION = '13';
+const APP_VERSION = '16';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,12 +19,12 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'cancelOrder', 'editPrices', 'viewReport', 'manageStaff', 'inviteStaff'],
+  owner: ['createOrder', 'viewOrders', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
   staff: ['createOrder', 'viewOrders']
 };
-const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff'];
+const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
 const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
-const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', report: 'viewReport', staff: 'manageStaff' };
+const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff' };
 
 /* ===== البيانات الافتراضية ===== */
 // معرّفات الأقسام محفوظة في قاعدة البيانات، فلا تتغير. التسمية المعروضة من ملف النصوص
@@ -48,7 +48,8 @@ const REGION = {
   mobileLength: 9,      // طول الموبايل دون الصفر (07XXXXXXXX = 10 خانات)
   currency: 'د.أ',
   decimals: 2,          // قاعدة البيانات تحفظ خانتين. عملة بثلاث خانات تحتاج تعديل SQL
-  timeZone: 'Asia/Amman' // دوال SQL تستعمل التوقيت نفسه
+  timeZone: 'Asia/Amman', // دوال SQL تستعمل التوقيت نفسه
+  utcOffset: '+03:00'
 };
 const localMobile = REGION.trunkPrefix + REGION.mobileStart;
 Object.assign(TEXT_VARS, {
@@ -146,7 +147,7 @@ function view(name) {
   }
   if (name === 'new' && !dueChanged) resetDue();
   if (name === 'orders') load();
-  if (name === 'report') report();
+  if (name === 'finance') { finWindow = finForm = paying = null; finance(); }
   if (name === 'staff') { $('codebox').hidden = true; staffList(); }
   if (name === 'prices') { draft = structuredClone(catalog); editor(); }
 }
@@ -445,17 +446,129 @@ $('saveprices').onclick = async () => {
   $('saveprices').disabled = false;
 };
 
-/* ===== التقرير والموظفون ===== */
-async function report() {
-  $('reportview').textContent = t('loading');
-  const { data: r, error } = await db.rpc('daily_report');
-  if (error) { $('reportview').textContent = ''; return fail('fail_report', error); }
-  const row = (key, value) => `<div class="item"><span>${t(key)}</span><b>${value}</b></div>`;
-  $('reportview').innerHTML = `<b>${t('report_title', { date: dmy(day()) })}</b>`
-    + row('report_orders', +r.orders) + row('report_collected', money(+r.cash + +r.cliq))
-    + row('report_cash', money(+r.cash)) + row('report_cliq', money(+r.cliq))
-    + row('report_owed', money(+r.owed)) + row('report_late', +r.late);
+/* ===== المالية: للمالك فقط. بطاقات مختصرة، وكل واحدة تفتح نافذتها ===== */
+const PERIODS = ['today', 'month', 'all'];
+const EXPENSE_CATS = ['rent', 'salaries', 'supplies', 'utilities', 'maintenance', 'transport', 'other'];
+let period = 'today', finWindow = null, finForm = null, fin, finExpenses = [], finMoves = [], finLatest = 0;
+const periodStart = () => period === 'today' ? shopToday() : period === 'month' ? shopToday().slice(0, 8) + '01' : '2000-01-01';
+const sum = values => round(values.reduce((a, v) => a + +v, 0));
+async function finance() {
+  const mine = ++finLatest;
+  if (!fin) $('financeview').textContent = t('loading');
+  const from = periodStart();
+  const results = await Promise.all([
+    db.rpc('finance', { period }),
+    db.from('expenses').select('*').eq('shop_id', shop.shop_id).gte('spent_on', from).order('spent_on', { ascending: false }).order('id', { ascending: false }).limit(200),
+    db.from('drawer_moves').select('*').eq('shop_id', shop.shop_id).gte('created_at', new Date(from + 'T00:00:00' + REGION.utcOffset).toISOString()).order('id', { ascending: false }).limit(100)
+  ]);
+  if (mine !== finLatest) return;
+  const error = results.find(r => r.error)?.error;
+  if (error) { fin = null; $('financeview').textContent = ''; return fail('fail_finance', error); }
+  [fin, finExpenses, finMoves] = results.map(r => r.data);
+  drawFinance();
 }
+function setPeriod(p) { period = p; finForm = null; finance(); }
+function openWindow(name) { finWindow = name; finForm = paying = null; say(''); drawFinance(); scrollTo(0, 0); }
+const finRow = (label, value, cls = '') => `<div class="sum row ${cls}${value.startsWith('-') ? ' bad' : ''}"><span>${label}</span><b dir="auto">${value}</b></div>`;
+const periodTabs = () => `<div class="tabs periods">${PERIODS.map(p => `<button class="${p === period ? 'on' : 'alt'}" onclick="setPeriod('${p}')">${t('period_' + p)}</button>`).join('')}</div>`;
+const revenueTotal = () => sum(Object.values(fin.revenue));
+const expensesTotal = () => round(+fin.cash_expenses + +fin.cliq_expenses);
+const debtsTotal = () => sum(fin.debts.map(d => d.rest));
+function drawFinance() {
+  if (!fin) return;
+  const tile = (name, icon, value) => `<button class="tile" onclick="openWindow('${name}')"><span>${icon} ${t('win_' + name)}</span><b>${value}</b></button>`;
+  $('financeview').innerHTML = !finWindow
+    ? periodTabs()
+      + `<div class="stats"><span>${t('fin_today_orders')}: <b>${fin.today_orders}</b></span><span class="${fin.late ? 'bad' : ''}">${t('fin_late')}: <b>${fin.late}</b></span></div>`
+      + `<div class="tiles">${tile('box', '💵', fin.box === null ? t('box_unset') : money(+fin.box))}${tile('revenue', '📈', money(revenueTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('debts', '⏳', money(debtsTotal()))}</div>`
+    : `<div class="win-head"><button class="alt" onclick="openWindow(null)">→ ${t('back')}</button><b>${t('win_' + finWindow)}</b></div>`
+      + (finWindow === 'debts' ? '' : periodTabs())
+      + { box: boxWindow, revenue: revenueWindow, expenses: expensesWindow, debts: debtsWindow }[finWindow]();
+}
+function boxWindow() {
+  const name = t('period_' + period);
+  const cash = round(+fin.cash_in + +fin.deposits - +fin.withdrawals - +fin.cash_expenses);
+  const unset = fin.box === null;
+  return `<div class="panel big"><span>${t('box_now')}</span><b>${unset ? '—' : money(+fin.box)}</b></div>`
+    + (unset ? `<p class="hint">${t('box_unset_hint')}</p>` : '')
+    + (!can('recordMoney') ? '' : finForm ? moneyForm()
+      : unset ? `<button onclick="openForm('opening')">${t('box_unset')}</button>`
+        : `<div class="pay"><button onclick="openForm('deposit')">${t('move_deposit')}</button><button class="alt" onclick="openForm('withdraw')">${t('move_withdraw')}</button></div>`)
+    + `<div class="panel"><small>${t('box_movement', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cash_in))}${finRow(t('deposits'), money(+fin.deposits))}${finRow(t('withdrawals'), money(-fin.withdrawals))}${finRow(t('expenses_row'), money(-fin.cash_expenses))}${finRow(t('net'), money(cash), 'total')}</div>`
+    + `<div class="panel"><small>${t('box_cliq', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cliq_in))}${finRow(t('expenses_row'), money(-fin.cliq_expenses))}${finRow(t('net'), money(round(fin.cliq_in - fin.cliq_expenses)), 'total')}</div>`
+    + (finMoves.length ? `<div class="panel"><small>${t('moves_log')}</small>${finMoves.map(m => finRow(`${t('kind_' + m.kind)} · ${new Date(m.created_at).toLocaleDateString('en-GB')}${m.note ? ' · ' + esc(m.note) : ''}`, money(+m.amount))).join('')}</div>` : '')
+    + (unset || finForm || !can('recordMoney') ? '' : `<button class="link" onclick="openForm('opening')">${t('move_opening')}</button>`);
+}
+function revenueWindow() {
+  const cats = [...Object.keys(CATEGORIES), 'other'].filter(c => +fin.revenue[c]);
+  return `<div class="panel big"><span>${t('win_revenue')}</span><b>${money(revenueTotal())}</b><small>${t('revenue_orders', { count: fin.order_count })}</small></div>`
+    + (cats.length ? `<div class="panel">${cats.map(c => finRow(c === 'other' ? t('cat_other') : catName(c), money(+fin.revenue[c]))).join('')}</div>` : `<p class="hint">${t('no_records')}</p>`)
+    + (+fin.cancelled_kept ? `<div class="panel">${finRow(t('cancelled_kept_row'), money(+fin.cancelled_kept))}</div>` : '')
+    + `<p class="hint">${t('revenue_note')}</p>`;
+}
+function expensesWindow() {
+  const rows = finExpenses.map(x => `<div class="entry${x.voided_at ? ' voided' : ''}"><div class="sum"><b>${t('exp_' + x.category)}</b><b>${money(+x.amount)}</b></div>
+    <div class="sum"><small>${dmy(x.spent_on)} · ${t(x.method)}${x.note ? ' · ' + esc(x.note) : ''}</small>${x.voided_at || finForm || !can('cancelOrder') ? '' : `<button class="link" onclick="openForm('void',${x.id})">${t('void_expense')}</button>`}</div>
+    ${x.voided_at ? `<small class="bad">${esc(t('voided', { reason: x.void_reason }))}</small>` : ''}${finForm?.type === 'void' && finForm.id === x.id ? voidForm() : ''}</div>`).join('');
+  return `<div class="panel big"><span>${t('win_expenses')}</span><b>${money(expensesTotal())}</b></div>`
+    + (!can('recordMoney') ? '' : finForm?.type === 'expense' ? moneyForm() : `<button onclick="openForm('expense')">${t('new_expense')}</button>`)
+    + (rows || `<p class="hint">${t('no_records')}</p>`);
+}
+function debtsWindow() {
+  const rows = fin.debts.map(d => `<div class="entry"><div class="sum"><b>#${d.id} ${esc(d.name)}</b><b>${money(+d.rest)}</b></div>
+    <small>${dmy(d.date)}</small>
+    <div class="actions">${paying === d.id
+      ? `<b>${t('how_paid', { amount: (+d.rest).toFixed(REGION.decimals) })}</b><button class="main" onclick="payDebt(${d.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payDebt(${d.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="paying=null;drawFinance()">✕</button>`
+      : `<button class="main" onclick="paying=${d.id};drawFinance()">${t('collect')}</button><a class="icon" aria-label="${t('call')}" href="tel:+${intl(d.phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(d.phone, t('delivered_message', { shop: shop.shops.name, id: d.id }) + t('ready_rest', { amount: money(+d.rest) })))}">💬</a>`}</div></div>`).join('');
+  return `<div class="panel big"><span>${t('debts_delivered')}</span><b>${money(debtsTotal())}</b></div>`
+    + (rows || `<p class="hint">${t('no_debts')}</p>`)
+    + `<div class="panel">${finRow(t('debts_active'), money(+fin.active_owed))}<button class="alt" onclick="filter='active';view('orders')">${t('show_active')}</button></div>`;
+}
+async function payDebt(id, method) {
+  const d = fin.debts.find(x => x.id === id);
+  paying = null; say('');
+  const { error } = await db.from('orders').update({ paid: +d.total, pay_method: method }).eq('id', id).select('id').single();
+  if (error) { drawFinance(); return fail('fail_save_change', error); }
+  finance();
+}
+// نموذج واحد مفتوح في كل مرة، وتُحفظ قيمه حتى لا تضيع عند إعادة الرسم
+function openForm(type, id) { finForm = { type, id, amount: '', note: '', category: 'supplies', method: 'cash', date: shopToday() }; say(''); drawFinance(); }
+function closeForm() { finForm = null; drawFinance(); }
+const formInput = (key, attrs) => `<input ${attrs} value="${esc(finForm[key])}" oninput="finForm.${key}=this.value">`;
+const formSelect = (key, label, options) => `<label>${label}<select onchange="finForm.${key}=this.value">${options.map(([v, text]) => `<option value="${v}"${finForm[key] === v ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
+function moneyForm() {
+  const expense = finForm.type === 'expense';
+  return `<div class="panel form">${expense ? '' : `<b>${t('kind_' + finForm.type)}</b>`}
+    <label>${t('amount_input')}${formInput('amount', 'type="number" min="0" step="0.25" inputmode="decimal"')}</label>
+    ${expense ? `<div class="row2">${formSelect('category', t('expense_category'), EXPENSE_CATS.map(c => [c, t('exp_' + c)]))}${formSelect('method', t('pay_method'), [['cash', t('cash')], ['cliq', t('cliq')]])}</div>
+    <label>${t('expense_date')}${formInput('date', `type="date" max="${shopToday()}"`)}</label>` : ''}
+    ${formInput('note', `maxlength="300" aria-label="${t('short_note')}" placeholder="${t('short_note')}"`)}
+    <div class="pay"><button id="finsave" onclick="saveMoney()">${t('save')}</button><button class="alt" onclick="closeForm()">${t('cancel')}</button></div></div>`;
+}
+const voidForm = () => `<div class="cancel-box">${formInput('note', `maxlength="300" aria-label="${t('cancel_reason')}" placeholder="${t('cancel_reason')}"`)}
+  <div class="pay"><button class="danger" onclick="voidExpense()">${t('confirm_cancel')}</button><button class="alt" onclick="closeForm()">${t('keep_order')}</button></div></div>`;
+async function saveMoney() {
+  const f = finForm, amount = round(+f.amount), note = f.note.trim();
+  say('');
+  if (f.amount === '' || !(amount > 0 || (f.type === 'opening' && amount === 0))) return say(t('need_amount'));
+  if (f.type === 'expense' && (!f.date || f.date > shopToday())) return say(t('need_amount'));
+  $('finsave').disabled = true; // حتى لا تُسجَّل مرتين
+  const { error } = f.type === 'expense'
+    ? await db.from('expenses').insert({ shop_id: shop.shop_id, amount, category: f.category, method: f.method, note, spent_on: f.date })
+    : await db.from('drawer_moves').insert({ shop_id: shop.shop_id, kind: f.type, amount, note });
+  if (error) { $('finsave').disabled = false; return fail('fail_save_change', error); }
+  finForm = null; finance();
+}
+async function voidExpense() {
+  const { id, note } = finForm;
+  say('');
+  if (!note.trim()) return say(t('need_reason'));
+  const { error } = await db.rpc('void_expense', { expense_id: id, reason: note.trim() });
+  if (error) return fail('fail_save_change', error);
+  finForm = null; finance();
+}
+
+/* ===== الموظفون ===== */
 let staff = [];
 async function staffList() {
   $('staff').textContent = t('loading');

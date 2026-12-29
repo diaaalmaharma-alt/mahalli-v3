@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="13">
+<meta name="app-version" content="16">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=13" rel="stylesheet">
+<link href="css/style.css?v=16" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -46,7 +46,7 @@
   <h2 id="title"></h2>
   <p id="banner" hidden></p>
   <div class="nav">
-    <button id="navnew" data-t="nav_new"></button><button id="navorders" class="off" data-t="nav_orders"></button><button id="navprices" class="off" data-t="nav_prices" hidden></button><button id="navreport" class="off" data-t="nav_report" hidden></button><button id="navstaff" class="off" data-t="nav_staff" hidden></button>
+    <button id="navnew" data-t="nav_new"></button><button id="navorders" class="off" data-t="nav_orders"></button><button id="navprices" class="off" data-t="nav_prices" hidden></button><button id="navfinance" class="off" data-t="nav_finance" hidden></button><button id="navstaff" class="off" data-t="nav_staff" hidden></button>
   </div>
   <div id="newview">
     <div class="col-main">
@@ -75,7 +75,7 @@
   </div>
   <div id="ordersview" hidden><input id="search" type="search" data-ph="search"><div class="tabs" id="filters" style="grid-template-columns:repeat(2,1fr)"></div><div id="list"></div></div>
   <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices" data-t="save_prices"></button></div>
-  <div id="reportview" hidden></div>
+  <div id="financeview" hidden></div>
   <div id="staffview" hidden><button id="newcode" data-t="new_code"></button><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div>
   <button class="alt adm" data-t="admin_button" hidden></button>
   <button class="alt out" data-t="logout"></button>
@@ -88,7 +88,7 @@
 <p id="msg" role="status"></p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=13"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/strings.js?v=16"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-:root{--v:"13"}
+:root{--v:"16"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#020617,#0f172a 55%,#022c22);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -15,7 +15,7 @@ body.wide .card{max-width:600px}
 .item,.sum{display:flex;justify-content:space-between;align-items:center;gap:8px}.item{border:1px solid #e2e8f0;border-radius:14px;padding:10px}.item small{display:block;color:#059669;font-weight:700}
 .qty{display:flex;gap:4px}.qty button{min-width:40px;padding:6px 12px;white-space:nowrap}
 .nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.nav button{padding:11px 2px;font-size:13px}#staffview{display:grid;gap:10px}#code{text-align:center;font-size:30px;letter-spacing:4px;user-select:all}#staffview small{display:block;text-align:center}.nav .off{background:#f1f5f9;color:#0f172a}
-#newview,#ordersview,#pricesview{display:grid;gap:12px}.edit{display:grid;grid-template-columns:1fr 90px 44px;gap:6px}.edit.size{grid-template-columns:1fr 1fr 44px}.edit input{padding:9px}.edit button{padding:6px}.order{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:6px}.order a{text-align:center;font-weight:700;color:#047857}.due select,.pay select{width:auto;padding:6px}.pay{display:flex;gap:6px}.pay button{flex:1}#reportview{display:grid;gap:8px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:#f1f5f9;color:#0f172a;padding:8px 12px;font-size:13px}.chip.on{background:#059669;color:#fff}.tag{background:#e0f2fe;color:#075985;border-radius:999px;padding:2px 12px;font-weight:700;font-size:13px}.tag.urgent{background:#dc2626;color:#fff}.note{background:#fef9c3;border-radius:10px;padding:8px;font-weight:700;overflow-wrap:anywhere}.order.late{border:2px solid #dc2626;background:#fef2f2}.late .due{color:#b91c1c;font-weight:900}.due input{width:auto;padding:6px}.qty input{width:64px;padding:6px;text-align:center}
+#newview,#ordersview,#pricesview{display:grid;gap:12px}.edit{display:grid;grid-template-columns:1fr 90px 44px;gap:6px}.edit.size{grid-template-columns:1fr 1fr 44px}.edit input{padding:9px}.edit button{padding:6px}.order{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:grid;gap:6px}.order a{text-align:center;font-weight:700;color:#047857}.due select,.pay select{width:auto;padding:6px}.pay{display:flex;gap:6px}.pay button{flex:1}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:#f1f5f9;color:#0f172a;padding:8px 12px;font-size:13px}.chip.on{background:#059669;color:#fff}.tag{background:#e0f2fe;color:#075985;border-radius:999px;padding:2px 12px;font-weight:700;font-size:13px}.tag.urgent{background:#dc2626;color:#fff}.note{background:#fef9c3;border-radius:10px;padding:8px;font-weight:700;overflow-wrap:anywhere}.order.late{border:2px solid #dc2626;background:#fef2f2}.late .due{color:#b91c1c;font-weight:900}.due input{width:auto;padding:6px}.qty input{width:64px;padding:6px;text-align:center}
 #bill{background:#0f172a;color:#fff;border-radius:16px;padding:14px}#total{color:#34d399;font-size:26px}
 #wa{display:block;text-align:center;padding:13px;border-radius:12px;background:#25d366;color:#052e16;font-weight:900;text-decoration:none}
 
@@ -53,13 +53,32 @@ body.wide .card{max-width:600px}
   section{padding:14px}
 }
 /* ===== اللابتوب ===== */
+/* ===== المالية ===== */
+#financeview{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.tabs.periods{grid-template-columns:repeat(3,1fr)}
+.stats{display:flex;justify-content:space-around;flex-wrap:wrap;gap:6px;font-size:13px;color:#475569}.bad{color:#b91c1c;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+button.tile{display:grid;gap:10px;justify-items:center;padding:20px 8px;background:#f8fafc;color:#0f172a;border:1px solid #e2e8f0;border-radius:18px;box-shadow:0 2px 8px #0f172a14}
+.tile span{font-size:14px;color:#475569}.tile b{font-size:19px}
+.win-head{display:flex;align-items:center;gap:12px;font-size:18px}.win-head button{padding:8px 14px;font-size:13px}
+.panel{display:grid;gap:8px;border:1px solid #e2e8f0;border-radius:14px;padding:12px}
+.panel>small{color:#64748b;font-weight:700}
+.panel.big{justify-items:center;background:#0f172a;color:#fff;border:0;gap:4px}.panel.big b{color:#34d399;font-size:28px}.panel.big small{color:#cbd5e1}
+.row span{min-width:0;overflow-wrap:anywhere}.row b{white-space:nowrap}.row.total{border-top:1px solid #e2e8f0;padding-top:8px}
+.form label{display:grid;gap:2px;font-size:12px;font-weight:700}
+.entry{display:grid;gap:6px;border:1px solid #e2e8f0;border-radius:14px;padding:12px}
+.entry small{color:#64748b;overflow-wrap:anywhere}.entry small.bad{color:#b91c1c}.entry.voided .sum:first-child{text-decoration:line-through;opacity:.6}
+.entry .actions{display:flex;gap:6px;align-items:stretch}.entry .actions .icon{flex:0 0 48px;min-height:46px;display:grid;place-items:center;border-radius:12px;background:#f1f5f9;color:#0f172a;text-decoration:none;font-size:18px;padding:0}
+.entry .actions a.notify{background:#dcfce7}
+button.link{background:none;color:#475569;text-decoration:underline;padding:4px 8px;font-size:12px;white-space:nowrap}
+.hint{color:#64748b;font-size:13px;text-align:center}
 @media (min-width:900px){
   #shops{grid-template-columns:repeat(3,minmax(0,1fr))}
   body.wide .card{max-width:1040px}
   #newview{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
   .col-side{display:flex;flex-direction:column;gap:10px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
   #items{grid-template-columns:repeat(3,minmax(0,1fr))}
-  #pricesview,#reportview,#staffview,.nav,#ordersview>.tabs,#search{width:100%;max-width:600px;justify-self:center}
+  #pricesview,#financeview,#staffview,.nav,#ordersview>.tabs,#search{width:100%;max-width:600px;justify-self:center}
 }
 .tag.state-received{background:#e2e8f0;color:#334155}.tag.state-ready{background:#059669;color:#fff}.tag.state-delivered{background:#f1f5f9;color:#475569}
 .order .actions button{white-space:nowrap;padding-inline:10px}
