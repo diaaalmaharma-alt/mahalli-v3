@@ -3,20 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="25">
-<meta name="theme-color" content="#0f172a">
+<meta name="app-version" content="26">
+<meta name="theme-color" content="#0e7490">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-180.png">
+<link rel="icon" type="image/png" href="icons/wash-192.png">
+<link rel="apple-touch-icon" href="icons/wash-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=25" rel="stylesheet">
+<link href="css/style.css?v=26" rel="stylesheet">
 </head>
 <body>
 <div class="card">
-<header><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
+<header><img src="icons/wash.svg" alt="" width="56" height="56"><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
 <section id="auth">
   <input id="email" type="email" data-ph="email" dir="ltr" autocomplete="username">
   <input id="pass" type="password" data-ph="password" dir="ltr" autocomplete="current-password">
@@ -34,6 +34,8 @@
 <section id="newshop" hidden>
   <b data-t="shop_name_question"></b>
   <input id="shopname" data-ph="shop_name_example" maxlength="60">
+  <input id="ownername" data-ph="owner_name" maxlength="60" autocomplete="name">
+  <input id="ownerphone" type="tel" data-ph="owner_phone" dir="rtl" autocomplete="tel">
   <button id="create" data-t="create_shop"></button>
   <small class="hint" data-t="trial_hint"></small>
   <b data-t="join_title"></b>
@@ -51,11 +53,11 @@
   <button class="alt out" data-t="logout"></button>
 </section>
 <section id="home" hidden>
-  <h2 id="title"></h2>
+  <div class="sum"><h2 id="title"></h2><button id="navsettings" class="off" hidden><span aria-hidden="true">⚙️</span> <span data-t="nav_settings"></span></button></div>
   <p id="banner" hidden></p>
   <div id="subscribe" class="panel" hidden></div>
   <div class="nav">
-    <button id="navnew" data-t="nav_new"></button><button id="navorders" class="off" data-t="nav_orders"></button><button id="navprices" class="off" data-t="nav_prices" hidden></button><button id="navfinance" class="off" data-t="nav_finance" hidden></button><button id="navstaff" class="off" data-t="nav_staff" hidden></button>
+    <button id="navnew"><i aria-hidden="true">➕</i><span data-t="nav_new"></span></button><button id="navorders" class="off"><i aria-hidden="true">🧾</i><span data-t="nav_orders"></span></button><button id="navprices" class="off" hidden><i aria-hidden="true">🏷️</i><span data-t="nav_prices"></span></button><button id="navfinance" class="off" hidden><i aria-hidden="true">💰</i><span data-t="nav_finance"></span></button><button id="navstaff" class="off" hidden><i aria-hidden="true">👥</i><span data-t="nav_staff"></span></button>
   </div>
   <div id="newview">
     <div class="col-main">
@@ -88,6 +90,7 @@
   <div id="ordersview" hidden><input id="search" type="search" data-ph="search"><div class="tabs" id="filters" style="grid-template-columns:repeat(2,1fr)"></div><div id="list"></div></div>
   <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices" data-t="save_prices"></button></div>
   <div id="financeview" hidden></div>
+  <div id="settingsview" hidden></div>
   <div id="staffview" hidden><button id="newcode" data-t="new_code"></button><p id="planinfo" class="hint"></p><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div>
   <button class="alt adm" data-t="admin_button" hidden></button>
   <button class="alt out" data-t="logout"></button>
@@ -101,7 +104,7 @@
 <p id="msg" role="status"></p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=25"></script>
-<script src="js/app.js?v=25"></script>
+<script src="js/strings.js?v=26"></script>
+<script src="js/app.js?v=26"></script>
 </body>
 </html>

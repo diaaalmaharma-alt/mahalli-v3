@@ -1,4 +1,4 @@
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,12 +19,12 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
+  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff', 'shopSettings'],
   staff: ['createOrder', 'viewOrders', 'editOrder']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
 const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
-const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff' };
+const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'shopSettings' };
 
 /* ===== الاشتراك: للعرض فقط. حد الموظفين ومدة التجربة في قاعدة البيانات ===== */
 const PLAN_PRICES = { basic: 5, plus: 10 }; // دينار في الشهر
@@ -60,6 +60,12 @@ async function copyCliq() {
 const CARPETS = 'سجاد';
 const CATEGORIES = { 'ملابس': 'cat_clothes', [CARPETS]: 'cat_carpets', 'كنب': 'cat_sofas', 'سيارات': 'cat_cars' };
 const catName = id => t(CATEGORIES[id]);
+// رسوم صغيرة للأصناف: حسب الاسم، وإلا حسب القسم. لا يوجد رمز جاهز للسجاد فرسمناه
+const CARPET_ICON = '<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 1v22M29 1v22" stroke="#f59e0b" stroke-width="3" stroke-dasharray="1.5 1.5"/><rect x="5" y="2" width="22" height="20" rx="1" fill="#be123c"/><rect x="8" y="5" width="16" height="14" fill="none" stroke="#fde68a" stroke-width="1.5"/><path d="M16 7l5 5-5 5-5-5z" fill="#fde68a"/></svg>';
+const CAT_ICONS = { 'ملابس': '👔', [CARPETS]: CARPET_ICON, 'كنب': '🛋️', 'سيارات': '🚗' };
+const ITEM_ICONS = [[/بنطلون|بنطال|جينز/, '👖'], [/بدلة|جاكيت|معطف/, '🧥'], [/فستان|عباءة|عباية|ثوب/, '👗'], [/بلوزة|تيشيرت/, '👕'], [/حذاء|بوط/, '👟'],
+  [/حرام|بطانية|لحاف|شرشف|مخدة|فرشة/, '🛏️'], [/ستارة|برداية|ستائر/, '🪟'], [/دفع رباعي|جيب|باص/, '🚙'], [/VIP/i, '✨']];
+const itemIcon = (name, cat) => (ITEM_ICONS.find(([p]) => p.test(name)) || [])[1] || CAT_ICONS[cat] || '';
 // أسعار تجريبية للمحل الذي لم يحفظ أسعاره بعد
 const DEFAULTS = {
   items: [['قميص',0.75,'ملابس'],['بنطلون',1,'ملابس'],['بدلة',3,'ملابس'],['عباءة',2,'ملابس'],
@@ -130,7 +136,9 @@ const carpetCount = items => round(items.reduce((a, x) => x.cat === CARPETS || x
 const clothLabel = o => carpetCount(o.items) > 0
   ? `<small>${t('cloth_hint', { n: carpetCount(o.items) })}</small><b><bdi>${esc(o.customer_name)}</bdi> <bdi>${o.number}</bdi></b>` : '';
 const piecesLine = items => pieces(items) > 0 ? t('pieces', { n: pieces(items) }) : '';
-const receiptLink = o => wa(o.customer_phone, t('receipt', { shop: shop.shops.name, id: o.number, name: o.customer_name,
+// رسائل المحل: النص الذي كتبه المالك في الإعدادات، وإلا النص الأصلي
+const message = (key, vars) => fillText(shop.shops.messages?.[key === 'ready_message' ? 'ready' : key] || STRINGS[LANG][key], vars);
+const receiptLink = o => wa(o.customer_phone, message('receipt', { shop: shop.shops.name, id: o.number, name: o.customer_name,
   items: [...o.items.map(itemLine), piecesLine(o.items)].filter(Boolean).join('\n'), total: money(+o.total), paid: money(+o.paid),
   rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' }));
 function translatePage() {
@@ -149,7 +157,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) return show('newshop');
   const until = data.shops.active_until;
@@ -206,6 +214,7 @@ function view(name) {
   if (name === 'orders') load();
   if (name === 'finance') { finWindow = finForm = paying = null; finance(); }
   if (name === 'staff') { $('codebox').hidden = true; staffList(); }
+  if (name === 'settings') settings();
   if (name === 'prices') { draft = structuredClone(catalog); editor(); }
 }
 
@@ -240,8 +249,11 @@ $('setpass').onclick = e => {
 };
 $('create').onclick = e => {
   const name = $('shopname').value.trim();
+  const owner = $('ownername').value.trim(), phone = digits($('ownerphone').value);
   if (!name) return say(t('need_shop_name'));
-  run(e.target, () => db.rpc('create_shop', { shop_name: name }));
+  if (!owner) return say(t('need_owner'));
+  if (!phone || !validPhone(phone)) return say(t('need_phone'));
+  run(e.target, () => db.rpc('create_shop', { shop_name: name, owner_name: owner, owner_phone: intl(phone) }));
 };
 $('join').onclick = e => {
   const code = $('invite').value.trim();
@@ -291,9 +303,9 @@ function totals() {
 }
 function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
 function draw() {
-  $('tabs').innerHTML = Object.keys(CATEGORIES).map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()">${catName(c)}</button>`).join('');
-  $('items').innerHTML = catalog.items.map(({ name, price, cat: c }, i) => c !== cat ? '' : `<div class="item"><span>${esc(name)}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
-  if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">${t('add')}</button></span></div>`).join('')
+  $('tabs').innerHTML = Object.keys(CATEGORIES).map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()"><i>${CAT_ICONS[c]}</i>${catName(c)}</button>`).join('');
+  $('items').innerHTML = catalog.items.map(({ name, price, cat: c }, i) => c !== cat ? '' : `<div class="item"><span><i aria-hidden="true">${itemIcon(name, c)}</i>${esc(name)}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty(${i},(qty[${i}]||0)+1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${qty[i] || 0}" onchange="setQty(${i},this.value)"><button class="alt" onclick="setQty(${i},(qty[${i}]||0)-1)">−</button></span></div>`).join('');
+  if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span><i aria-hidden="true">${CARPET_ICON}</i>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">${t('add')}</button></span></div>`).join('')
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
   totals();
 }
@@ -693,13 +705,13 @@ function card(o) {
   const rest = cancelled ? 0 : round(o.total - o.paid);
   const open = isOpen(o), late = open && o.due_date && o.due_date < day();
   const messageKey = { received: 'progress_message', ready: 'ready_message' }[o.status] || 'delivered_message';
-  const message = t(messageKey, { shop: shop.shops.name, id: o.number }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
+  const text = message(messageKey, { shop: shop.shops.name, id: o.number }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : '');
   const main = rest > 0 ? `<button class="main" onclick="askPay(${o.id})">${t(open ? 'deliver_collect' : 'collect')}</button>`
     : open ? `<button class="main" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
   const actions = cancelled ? '' : paying === o.id
     ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
     : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '')
-      + (!o.customer_phone ? '' : `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">💬</a>`);
+      + (!o.customer_phone ? '' : `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, text))}">💬</a>`);
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
     <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
@@ -929,6 +941,54 @@ async function voidExpense() {
   finForm = null; finance();
 }
 
+/* ===== إعدادات المحل: للمالك ===== */
+// في الخانة تظهر الرموز بالعربية [اسم الزبون]، وفي قاعدة البيانات تُحفظ {name}
+const MESSAGE_VARS = { receipt: ['shop', 'id', 'name', 'items', 'total', 'paid', 'rest', 'due'], ready: ['shop', 'id'] };
+const SAMPLE = () => ({ shop: shop.shops.name, id: 12, name: t('sample_name'), items: t('sample_items'), total: money(5), paid: money(2), rest: money(3), due: dmy(day(2)) });
+const toLabels = text => text.replace(/\{(\w+)\}/g, (m, k) => MESSAGE_VARS.receipt.includes(k) ? `[${t('var_' + k)}]` : m);
+const fromLabels = text => MESSAGE_VARS.receipt.reduce((s, k) => s.replaceAll(`[${t('var_' + k)}]`, `{${k}}`), text);
+const originalText = kind => STRINGS[LANG][kind === 'ready' ? 'ready_message' : kind];
+function settings() {
+  const s = shop.shops;
+  const box = kind => `<div class="panel form"><b>${t('msg_' + kind)}</b><small>${t('msg_hint')}</small>
+    <div class="chips">${MESSAGE_VARS[kind].map(k => `<button type="button" class="chip" onclick="addVar('${kind}','${k}')">+ ${t('var_' + k)}</button>`).join('')}</div>
+    <textarea id="msg-${kind}" rows="${kind === 'receipt' ? 9 : 3}" maxlength="900" aria-label="${t('msg_' + kind)}" oninput="previewMessage('${kind}')">${esc(toLabels(s.messages?.[kind] || originalText(kind)))}</textarea>
+    <small>${t('msg_preview')}</small><p id="pre-${kind}" class="bubble"></p>
+    <button type="button" class="alt" onclick="resetMessage('${kind}')">${t('msg_reset')}</button></div>`;
+  $('settingsview').innerHTML = `<div class="panel form"><b>${t('shop_info')}</b>
+      <label>${t('shop_name')}<input id="setname" maxlength="60" value="${esc(s.name)}"></label>
+      <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
+      <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
+    ${box('receipt')}${box('ready')}
+    <button id="savesettings" onclick="saveSettings(this)">${t('save_settings')}</button>`;
+  previewMessage('receipt'); previewMessage('ready');
+}
+function previewMessage(kind) {
+  $('pre-' + kind).textContent = fillText(fromLabels($('msg-' + kind).value), SAMPLE()) + (kind === 'ready' ? t('ready_rest', { amount: money(3) }) : '');
+}
+function addVar(kind, k) {
+  const box = $('msg-' + kind);
+  box.setRangeText(`[${t('var_' + k)}]`, box.selectionStart, box.selectionEnd, 'end');
+  box.focus(); previewMessage(kind);
+}
+function resetMessage(kind) { $('msg-' + kind).value = toLabels(originalText(kind)); previewMessage(kind); }
+async function saveSettings(btn) {
+  const name = $('setname').value.trim(), phone = digits($('setphone').value);
+  // النص الأصلي لا يُحفظ، حتى تصل المحل أي تحسينات عليه لاحقاً
+  const text = kind => { const v = fromLabels($('msg-' + kind).value).trim(); return v === originalText(kind).trim() ? null : v || null; };
+  say('');
+  if (!name) return say(t('need_shop_name'));
+  if (phone && !validPhone(phone)) return say(t('need_phone'));
+  const messages = { receipt: text('receipt'), ready: text('ready') }, saved = { name, owner_name: $('setowner').value.trim(), phone: phone ? intl(phone) : '' };
+  btn.disabled = true;
+  try {
+    const { error } = await db.rpc('save_shop', { new_name: name, new_owner: saved.owner_name, new_phone: saved.phone, new_receipt: messages.receipt, new_ready: messages.ready });
+    if (error) fail('fail_save_change', error);
+    else { Object.assign(shop.shops, saved, { messages }); $('title').textContent = name; settings(); say(t('settings_saved')); }
+  } catch (e) { say(t('offline')); }
+  btn.disabled = false;
+}
+
 /* ===== الموظفون ===== */
 let staff = [];
 async function staffList() {
@@ -964,7 +1024,8 @@ async function adminList() {
   if (error) { $('shops').textContent = ''; return fail('fail_shops', error); }
   shopList = data;
   const today = shopToday();
-  $('shops').innerHTML = data.map((x, i) => {
+  const count = test => data.filter(test).length, live = x => x.active_until >= today;
+  $('shops').innerHTML = `<div class="panel stats">${[['admin_all', data.length], ['admin_trials', count(x => live(x) && x.plan === 'trial')], ['admin_paid', count(x => live(x) && x.plan !== 'trial')], ['admin_ended', count(x => !live(x))]].map(([k, n]) => `<span>${t(k)}: <b>${n}</b></span>`).join('')}</div>` + (data.map((x, i) => {
     const u = x.active_until, forever = u >= '2099';
     const status = !u ? t('shop_pending') : forever ? t('shop_forever') : t(u < today ? 'shop_expired' : 'shop_active', { date: dmy(u) });
     const add = forever ? '' : [1, 3, 12].map(m => `<button onclick="adminChange(${i},${m})">${t('month_' + m)}</button>`).join('');
@@ -972,8 +1033,13 @@ async function adminList() {
     const plan = x.plan === 'trial' ? (x.staff_count > 1 ? 'plus' : 'basic') : x.plan;
     const planRow = `<label>${t('plan_label')}<select id="plan${i}">${['basic', 'plus'].map(p => `<option value="${p}"${p === plan ? ' selected' : ''}>${t('plan_' + p)} (${PLAN_PRICES[p]} ${REGION.currency})</option>`).join('')}</select></label>`
       + (u && x.plan !== 'trial' ? `<button class="alt" onclick="adminPlan(${i})">${t('change_plan')}</button>` : '');
-    return `<div class="order"><b>${esc(x.name)}</b><span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span><span>${t('admin_plan', { plan: t('plan_' + x.plan), staff: x.staff_count })}</span>${planRow}<div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div></div>`;
-  }).join('') || t('no_shops');
+    // رسالة جاهزة للمشترك، وأنت تضغط إرسال
+    const left = u ? Math.round((Date.parse(u) - Date.parse(today)) / 86400000) : null;
+    const note = left !== null && left < 0 ? 'admin_msg_over' : left !== null && left <= 5 ? 'admin_msg_soon' : 'admin_msg_hello';
+    const who = `<span>👤 ${esc(x.owner_name || t('no_name'))}</span>` + (x.phone ? `<div class="pay"><a class="chip" href="tel:+${esc(x.phone)}">📞 <bdi>+${esc(x.phone)}</bdi></a><a class="chip" target="_blank" rel="noopener" href="${esc(wa(x.phone, t(note, { name: x.owner_name, shop: x.name, days: left, date: u ? dmy(u) : '' })))}">💬 ${t('whatsapp')}</a></div>` : '');
+    const use = `<small>${t('admin_use', { date: dmy(x.created), count: x.order_count })}${x.last_order ? ' · ' + t('admin_last', { date: dmy(x.last_order) }) : ''}</small>`;
+    return `<div class="order"><b>${esc(x.name)}</b>${who}<span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span>${use}<span>${t('admin_plan', { plan: t('plan_' + x.plan), staff: x.staff_count })}</span>${planRow}<div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div></div>`;
+  }).join('') || t('no_shops'));
 }
 async function adminChange(i, months) {
   say('');

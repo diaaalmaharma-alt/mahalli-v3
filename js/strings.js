@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '25';
+const STRINGS_VERSION = '26';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -31,6 +31,39 @@ const STRINGS = {
     nav_orders: 'الطلبات',
     nav_prices: 'الأسعار',
     nav_staff: 'الموظفون',
+    nav_settings: 'الإعدادات',
+    owner_name: 'اسم صاحب المحل',
+    owner_phone: 'رقم هاتف صاحب المحل',
+    need_owner: 'اكتب اسم صاحب المحل.',
+    shop_info: 'معلومات المحل',
+    shop_name: 'اسم المحل (يظهر في الرسائل)',
+    msg_receipt: 'رسالة الإيصال',
+    msg_ready: 'رسالة «طلبك جاهز»',
+    msg_hint: 'عدّل النص كما تريد. ما بين القوسين [ ] يعبّئه التطبيق وحده لكل طلب.',
+    msg_preview: 'هكذا تصل إلى الزبون:',
+    msg_reset: 'استرجاع النص الأصلي',
+    save_settings: 'حفظ الإعدادات',
+    settings_saved: 'تم حفظ الإعدادات ✅',
+    var_shop: 'اسم المحل',
+    var_id: 'رقم الطلب',
+    var_name: 'اسم الزبون',
+    var_items: 'الأصناف',
+    var_total: 'المجموع',
+    var_paid: 'المدفوع',
+    var_rest: 'المتبقي',
+    var_due: 'موعد التسليم',
+    sample_name: 'أحمد',
+    sample_items: 'قميص (عدد 2)\nبدلة (عدد 1)',
+    no_name: 'الاسم غير مسجّل',
+    admin_all: 'المحلات',
+    admin_trials: 'تجربة',
+    admin_paid: 'مشترك',
+    admin_ended: 'منتهٍ أو متوقف',
+    admin_use: 'سجّل في {date} · الطلبات: {count}',
+    admin_last: 'آخر طلب {date}',
+    admin_msg_hello: 'مرحباً {name}، معك محلّي برو. كيف يسير العمل على التطبيق في {shop}؟',
+    admin_msg_soon: 'مرحباً {name}، معك محلّي برو. ينتهي اشتراك {shop} في {date}. للتجديد اضغط زر «اشترك» في التطبيق.',
+    admin_msg_over: 'مرحباً {name}، معك محلّي برو. انتهى اشتراك {shop} في {date}. بياناتك محفوظة، وللتجديد اضغط زر «اشترك» في التطبيق.',
     admin_button: 'إدارة المحلات',
 
     customer_name: 'اسم الزبون',
@@ -337,7 +370,8 @@ const STRINGS = {
 };
 let LANG = 'ar';
 const TEXT_VARS = {}; // قيم تظهر في النصوص وتتغير حسب البلد (العملة، شكل الرقم). يملؤها app.js
-const t = (key, vars = {}) => (STRINGS[LANG][key] ?? key).replace(/\{(\w+)\}/g, (m, name) => vars[name] ?? TEXT_VARS[name] ?? m);
+const fillText = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (m, name) => vars[name] ?? TEXT_VARS[name] ?? m);
+const t = (key, vars) => fillText(STRINGS[LANG][key] ?? key, vars);
 
 // رسائل Supabase وقاعدة البيانات تُترجم هنا إلى نصوص التطبيق
 const SERVER_ERRORS = [
@@ -349,6 +383,7 @@ const SERVER_ERRORS = [
   [/بس صاحب المحل/, 'err_owner_only'], [/مربوط بمحل/, 'err_already_member'], [/الرمز غلط/, 'err_bad_code'],
   [/ما لقينا هالموظف/, 'err_no_staff'], [/مش مفعّل/, 'err_inactive'], [/ما لقينا المحل/, 'err_no_shop'],
   [/total_below_paid|paid_decrease/, 'err_below_paid'], [/refund_required/, 'need_refund_method'], [/order_closed/, 'err_closed'],
+  [/bad_shop/, 'need_shop_name'],
   [/customer_has_open/, 'err_has_open'], [/customer_has_debt/, 'err_has_debt'],
   [/staff_limit/, 'err_staff_limit'], [/too_many_staff/, 'err_too_many_staff'],
   [/bad_items/, 'need_items'], [/bad_customer/, 'need_customer'],
