@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="23">
+<meta name="app-version" content="24">
 <meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=23" rel="stylesheet">
+<link href="css/style.css?v=24" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -35,6 +35,7 @@
   <b data-t="shop_name_question"></b>
   <input id="shopname" data-ph="shop_name_example" maxlength="60">
   <button id="create" data-t="create_shop"></button>
+  <small class="hint" data-t="trial_hint"></small>
   <b data-t="join_title"></b>
   <input id="invite" data-ph="invite_code" maxlength="8" dir="ltr" autocomplete="off">
   <button id="join" data-t="join_shop"></button>
@@ -85,7 +86,7 @@
   <div id="ordersview" hidden><input id="search" type="search" data-ph="search"><div class="tabs" id="filters" style="grid-template-columns:repeat(2,1fr)"></div><div id="list"></div></div>
   <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices" data-t="save_prices"></button></div>
   <div id="financeview" hidden></div>
-  <div id="staffview" hidden><button id="newcode" data-t="new_code"></button><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div>
+  <div id="staffview" hidden><button id="newcode" data-t="new_code"></button><p id="planinfo" class="hint"></p><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div>
   <button class="alt adm" data-t="admin_button" hidden></button>
   <button class="alt out" data-t="logout"></button>
 </section>
@@ -97,7 +98,7 @@
 <p id="msg" role="status"></p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=23"></script>
-<script src="js/app.js?v=23"></script>
+<script src="js/strings.js?v=24"></script>
+<script src="js/app.js?v=24"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -25,6 +25,10 @@ const ROLE_PERMISSIONS = {
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
 const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
 const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff' };
+
+/* ===== الاشتراك: للعرض فقط. حد الموظفين ومدة التجربة في قاعدة البيانات ===== */
+const PLAN_PRICES = { basic: 5, plus: 10 }; // دينار في الشهر
+const CONTACT_EMAIL = 'mahallipro@gmail.com';
 
 /* ===== البيانات الافتراضية ===== */
 // معرّفات الأقسام محفوظة في قاعدة البيانات، فلا تتغير. التسمية المعروضة من ملف النصوص
@@ -120,7 +124,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) return show('newshop');
   const until = data.shops.active_until;
@@ -140,8 +144,13 @@ async function refresh() {
 function applyPermissions() {
   for (const [name, action] of Object.entries(VIEWS)) $('nav' + name).hidden = !can(action);
   $('newcode').hidden = !can('inviteStaff');
-  $('banner').hidden = !(shop.expired || (shop.role === 'owner' && shop.days <= 7));
-  $('banner').textContent = shop.expired ? t('banner_expired') : shop.days === 0 ? t('banner_last_day') : t('banner_days', { days: shop.days });
+  const owner = shop.role === 'owner', trial = shop.shops.plan === 'trial';
+  $('banner').hidden = !(shop.expired || (owner && (trial || shop.days <= 7)));
+  // الأسعار وطريقة التواصل للمالك فقط، عند قرب الانتهاء أو بعده
+  $('banner').innerHTML = (shop.expired ? t(trial ? 'banner_trial_over' : 'banner_expired')
+    : shop.days === 0 ? t(trial ? 'banner_trial_last' : 'banner_last_day') : t(trial ? 'banner_trial' : 'banner_days', { days: shop.days }))
+    + (owner && shop.days <= 3 ? `<br><small>${t('plan_prices', PLAN_PRICES)}<br><a href="mailto:${CONTACT_EMAIL}">${t('contact_us')}</a></small>` : '');
+  $('planinfo').textContent = t('plan_info', { plan: t('plan_' + shop.shops.plan) }) + (shop.shops.plan === 'basic' ? ' ' + t('plan_basic_limit') : '');
   if (!can('createOrder')) view('orders');
 }
 
@@ -903,16 +912,30 @@ async function adminList() {
     const u = x.active_until, forever = u >= '2099';
     const status = !u ? t('shop_pending') : forever ? t('shop_forever') : t(u < today ? 'shop_expired' : 'shop_active', { date: dmy(u) });
     const add = forever ? '' : [1, 3, 12].map(m => `<button onclick="adminChange(${i},${m})">${t('month_' + m)}</button>`).join('');
-    return `<div class="order"><b>${esc(x.name)}</b><span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span><div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div></div>`;
+    // محل في التجربة: نقترح الباقة حسب عدد موظفيه
+    const plan = x.plan === 'trial' ? (x.staff_count > 1 ? 'plus' : 'basic') : x.plan;
+    const planRow = `<label>${t('plan_label')}<select id="plan${i}">${['basic', 'plus'].map(p => `<option value="${p}"${p === plan ? ' selected' : ''}>${t('plan_' + p)} (${PLAN_PRICES[p]} ${REGION.currency})</option>`).join('')}</select></label>`
+      + (u && x.plan !== 'trial' ? `<button class="alt" onclick="adminPlan(${i})">${t('change_plan')}</button>` : '');
+    return `<div class="order"><b>${esc(x.name)}</b><span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span><span>${t('admin_plan', { plan: t('plan_' + x.plan), staff: x.staff_count })}</span>${planRow}<div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div></div>`;
   }).join('') || t('no_shops');
 }
 async function adminChange(i, months) {
   say('');
-  const x = shopList[i], vars = { shop: x.name, email: x.owner_email, period: months ? t('period_' + months) : '' };
+  const x = shopList[i], plan = $('plan' + i).value, vars = { shop: x.name, email: x.owner_email, plan: t('plan_' + plan), period: months ? t('period_' + months) : '' };
   if (!confirm(t(months ? 'confirm_extend' : 'confirm_stop', vars))) return;
   // نعطّل الأزرار حتى لا تضيف ضغطتان متتاليتان المدة مرتين
   $('shops').querySelectorAll('button').forEach(b => b.disabled = true);
-  const { error } = months ? await db.rpc('admin_extend', { sid: x.shop_id, months }) : await db.rpc('admin_stop', { sid: x.shop_id });
+  const { error } = months ? await db.rpc('admin_extend', { sid: x.shop_id, months, new_plan: plan }) : await db.rpc('admin_stop', { sid: x.shop_id });
+  await adminList();
+  if (error) fail('fail_save_change', error);
+}
+
+async function adminPlan(i) {
+  say('');
+  const x = shopList[i], plan = $('plan' + i).value;
+  if (plan === x.plan) return say(t('same_plan'));
+  if (!confirm(t('confirm_plan', { shop: x.name, plan: t('plan_' + plan) }))) return;
+  const { error } = await db.rpc('admin_extend', { sid: x.shop_id, months: 0, new_plan: plan });
   await adminList();
   if (error) fail('fail_save_change', error);
 }

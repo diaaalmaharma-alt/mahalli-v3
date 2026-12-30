@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '23';
+const STRINGS_VERSION = '24';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -23,7 +23,8 @@ const STRINGS = {
     join_title: 'أو إذا كنت موظفاً، انضم برمز الدعوة',
     invite_code: 'رمز الدعوة',
     join_shop: 'الانضمام إلى المحل',
-    pending_text: 'محلك بانتظار التفعيل. تواصل معنا لتفعيل الاشتراك، ثم اضغط الزر.',
+    pending_text: 'محلك غير مفعّل حالياً. تواصل معنا لتفعيل الاشتراك، ثم اضغط الزر.',
+    trial_hint: 'تجربة مجانية 14 يوماً بكل المزايا، دون دفع.',
     recheck: 'التحقق من التفعيل',
 
     nav_new: 'طلب جديد',
@@ -168,6 +169,21 @@ const STRINGS = {
     shop_active: 'فعّال حتى {date}',
     no_shops: 'لا توجد محلات.',
 
+    banner_trial: 'تجربة مجانية. الأيام المتبقية: {days}',
+    banner_trial_last: 'اليوم هو آخر يوم في التجربة المجانية.',
+    banner_trial_over: 'انتهت التجربة المجانية. بياناتك محفوظة، ويمكنك إكمال الطلبات السابقة دون إضافة طلبات جديدة.',
+    plan_prices: 'الأساسية (المالك وموظف واحد): {basic} {currency} في الشهر. المتقدمة (أكثر من موظف): {plus} {currency} في الشهر.',
+    contact_us: 'تواصل معنا للاشتراك',
+    plan_trial: 'تجربة مجانية',
+    plan_basic: 'الأساسية',
+    plan_plus: 'المتقدمة',
+    plan_info: 'الباقة: {plan}.',
+    plan_basic_limit: 'تشمل موظفاً واحداً. لإضافة أكثر، انتقل إلى المتقدمة.',
+    plan_label: 'الباقة عند التفعيل',
+    admin_plan: 'الباقة: {plan} · الموظفون: {staff}',
+    change_plan: 'تغيير الباقة دون تمديد',
+    confirm_plan: 'تغيير باقة محل "{shop}" إلى {plan}؟',
+    same_plan: 'هذه هي باقة المحل الحالية.',
     banner_expired: 'انتهى الاشتراك. يمكنك إكمال الطلبات السابقة، دون إضافة طلبات جديدة.',
     banner_last_day: 'اليوم هو آخر يوم في الاشتراك.',
     banner_days: 'الأيام المتبقية في الاشتراك: {days}',
@@ -176,7 +192,7 @@ const STRINGS = {
     confirm_deliver_debt: 'تسليم الطلب رقم {id} دون قبض؟ سيُسجَّل مبلغ {amount} ديناً على الزبون.',
     confirm_deliver: 'هل أنت متأكد من تسليم الطلب إلى الزبون؟ (طلب رقم {id})',
     confirm_remove: 'هل أنت متأكد من إزالة الموظف {email}؟',
-    confirm_extend: 'هل أنت متأكد من إضافة {period} لمحل "{shop}" ({email})؟',
+    confirm_extend: 'هل أنت متأكد من إضافة {period} على الباقة {plan} لمحل "{shop}" ({email})؟',
     confirm_stop: 'هل أنت متأكد من إيقاف محل "{shop}" ({email})؟',
 
     receipt: '{shop}\nإيصال الطلب رقم {id}\nالزبون: {name}\n{items}\nالمجموع: {total}\nالمدفوع: {paid}\nالمتبقي: {rest}\nموعد التسليم: {due}',
@@ -229,6 +245,8 @@ const STRINGS = {
     err_already_member: 'حسابك مرتبط بمحل من قبل.',
     err_bad_code: 'رمز الدعوة غير صحيح أو منتهي الصلاحية.',
     err_no_staff: 'لم يتم العثور على الموظف.',
+    err_staff_limit: 'باقة المحل تشمل موظفاً واحداً. لإضافة أكثر، انتقل إلى الباقة المتقدمة.',
+    err_too_many_staff: 'في المحل أكثر من موظف. اختر الباقة المتقدمة، أو يزيل المالك الموظفين الزائدين أولاً.',
     err_inactive: 'اشتراك المحل غير فعّال.',
     err_no_shop: 'لم يتم العثور على المحل.',
     err_below_paid: 'المجموع الجديد أقل من المبلغ المدفوع. هذا التعديل لصاحب المحل فقط.',
@@ -310,6 +328,7 @@ const SERVER_ERRORS = [
   [/بس صاحب المحل/, 'err_owner_only'], [/مربوط بمحل/, 'err_already_member'], [/الرمز غلط/, 'err_bad_code'],
   [/ما لقينا هالموظف/, 'err_no_staff'], [/مش مفعّل/, 'err_inactive'], [/ما لقينا المحل/, 'err_no_shop'],
   [/total_below_paid|paid_decrease/, 'err_below_paid'], [/refund_required/, 'need_refund_method'], [/order_closed/, 'err_closed'],
+  [/staff_limit/, 'err_staff_limit'], [/too_many_staff/, 'err_too_many_staff'],
   [/bad_items/, 'need_items'], [/bad_customer/, 'need_customer'],
   [/order_cancelled/, 'err_cancelled'], [/expense_not_found/, 'err_expense_not_found'], [/order_not_found/, 'err_order_not_found'], [/reason_required/, 'need_reason'],
   [/failed to fetch|networkerror/i, 'offline']
