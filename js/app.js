@@ -1,4 +1,4 @@
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,7 +19,7 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
+  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
   staff: ['createOrder', 'viewOrders', 'editOrder']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
@@ -29,6 +29,31 @@ const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', 
 /* ===== الاشتراك: للعرض فقط. حد الموظفين ومدة التجربة في قاعدة البيانات ===== */
 const PLAN_PRICES = { basic: 5, plus: 10 }; // دينار في الشهر
 const CONTACT_EMAIL = 'mahallipro@gmail.com';
+// رقم واتساب واسم كليك من قاعدة البيانات (يكتبهما المدير من شاشته)، وليسا في الشيفرة
+let contact = { whatsapp: '', cliq: '' };
+async function loadContact() {
+  const { data } = await db.from('app_contact').select('whatsapp, cliq').maybeSingle();
+  if (data) contact = data;
+}
+const contactLink = text => contact.whatsapp ? wa(contact.whatsapp, text) : `mailto:${CONTACT_EMAIL}?body=${encodeURIComponent(text)}`;
+let subPlan = null; // null: النافذة مغلقة
+function openSubscribe() { subPlan = subPlan ? null : shop.shops.plan === 'plus' ? 'plus' : 'basic'; drawSubscribe(); }
+function pickPlan(plan) { subPlan = plan; drawSubscribe(); }
+function drawSubscribe() {
+  $('subscribe').hidden = !subPlan;
+  if (!subPlan) return;
+  const price = PLAN_PRICES[subPlan] + ' ' + REGION.currency;
+  $('subscribe').innerHTML = `<b>${t('subscribe')}</b>
+    <div class="tabs" style="grid-template-columns:repeat(2,1fr)">${Object.keys(PLAN_PRICES).map(p => `<button class="${p === subPlan ? 'on' : ''}" onclick="pickPlan('${p}')">${t('plan_' + p)}<br>${PLAN_PRICES[p]} ${REGION.currency}</button>`).join('')}</div>
+    <small>${t('plan_desc_' + subPlan)}</small>
+    ${contact.cliq ? `<span>${t('pay_to', { price })}</span><div class="sum"><b id="cliqname" dir="ltr">${esc(contact.cliq)}</b><button class="alt" onclick="copyCliq()">${t('copy')}</button></div>` : ''}
+    <a class="wa" target="_blank" rel="noopener" href="${esc(contactLink(t('subscribe_message', { shop: shop.shops.name, plan: t('plan_' + subPlan), price })))}">${t(contact.whatsapp ? 'send_whatsapp' : 'send_email')}</a>
+    <small>${t('subscribe_note')}</small>`;
+}
+async function copyCliq() {
+  try { await navigator.clipboard.writeText(contact.cliq); say(t('copied')); }
+  catch (e) { getSelection().selectAllChildren($('cliqname')); } // نحدد الاسم لينسخه المستخدم بنفسه
+}
 
 /* ===== البيانات الافتراضية ===== */
 // معرّفات الأقسام محفوظة في قاعدة البيانات، فلا تتغير. التسمية المعروضة من ملف النصوص
@@ -128,7 +153,13 @@ async function refresh() {
   if (error) return fail('fail_shop', error);
   if (!data) return show('newshop');
   const until = data.shops.active_until;
-  if (!until) { $('pendingname').textContent = data.shops.name; return show('pending'); }
+  if (data.role === 'owner') await loadContact();
+  if (!until) {
+    $('pendingname').textContent = data.shops.name;
+    $('pendingcontact').hidden = data.role !== 'owner';
+    $('pendingcontact').href = contactLink(t('activate_message', { shop: data.shops.name }));
+    return show('pending');
+  }
   const prices = await db.from('catalogs').select('data').eq('shop_id', data.shop_id).maybeSingle();
   // إذا تعذرت قراءة الأسعار نتوقف، حتى لا يُحسب طلب بأسعار خاطئة
   if (prices.error) return fail('fail_prices', prices.error);
@@ -149,7 +180,8 @@ function applyPermissions() {
   // الأسعار وطريقة التواصل للمالك فقط، عند قرب الانتهاء أو بعده
   $('banner').innerHTML = (shop.expired ? t(trial ? 'banner_trial_over' : 'banner_expired')
     : shop.days === 0 ? t(trial ? 'banner_trial_last' : 'banner_last_day') : t(trial ? 'banner_trial' : 'banner_days', { days: shop.days }))
-    + (owner && shop.days <= 3 ? `<br><small>${t('plan_prices', PLAN_PRICES)}<br><a href="mailto:${CONTACT_EMAIL}">${t('contact_us')}</a></small>` : '');
+    + (owner ? `<br><button onclick="openSubscribe()">${t('subscribe')}</button>` : '');
+  subPlan = null; drawSubscribe();
   $('planinfo').textContent = t('plan_info', { plan: t('plan_' + shop.shops.plan) }) + (shop.shops.plan === 'basic' ? ' ' + t('plan_basic_limit') : '');
   if (!can('createOrder')) view('orders');
 }
@@ -301,7 +333,7 @@ $('save').onclick = async () => {
 let custLatest = 0, custTimer, custFound = [];
 function clearCustomer() { clearTimeout(custTimer); custLatest++; custFound = []; $('cust').innerHTML = ''; $('cust').hidden = true; }
 async function customerOrders(filterBy) {
-  const { data, error } = await filterBy(db.from('orders').select('customer_name, customer_phone, total, paid, status').eq('shop_id', shop.shop_id).neq('status', 'cancelled'))
+  const { data, error } = await filterBy(db.from('orders').select('customer_name, customer_phone, total, paid, status').eq('shop_id', shop.shop_id).neq('status', 'cancelled').neq('customer_phone', ''))
     .order('id', { ascending: false }).limit(200);
   return error ? [] : data;
 }
@@ -667,7 +699,7 @@ function card(o) {
   const actions = cancelled ? '' : paying === o.id
     ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
     : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '')
-      + `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">💬</a>`;
+      + (!o.customer_phone ? '' : `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">💬</a>`);
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
     <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
@@ -686,10 +718,34 @@ function card(o) {
       <button class="alt" onclick="change(${o.id},{status:'delivered'})">${t('deliver_debt')}</button>` : ''}
       ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
       ${editBox(o)}
+      ${!open && o.customer_phone && can('eraseCustomer') ? `<button class="alt danger" onclick="eraseCustomer(${o.id},this)">${t('erase_customer')}</button>` : ''}
       ${o.edited_at && !cancelled ? `<a target="_blank" rel="noopener" href="${esc(receiptLink(o))}">${t('send_new_receipt')}</a>` : ''}
       ${historyView(o)}
       ${cancelBox(o)}
     </div></div>`;
+}
+// حذف بيانات الزبون عند طلبه: كل طلباته في المحل، والمبالغ تبقى للحسابات
+async function eraseCustomer(id, btn) {
+  const o = orders.find(x => x.id === id);
+  if (!confirm(t('confirm_erase', { name: o.customer_name, phone: o.customer_phone }))) return;
+  say(''); btn.disabled = true;
+  try {
+    let res = await db.rpc('erase_customer', { order_id: id });
+    // القاعدة تفحص الديون والطلبات المفتوحة أولاً، ثم تطلب حذف الصور
+    if (res.error && /photos_remain/.test(res.error.message)) {
+      const tail = p => digits(p).slice(-9);
+      const found = await db.from('orders').select('id, customer_phone, order_photos(path)').eq('shop_id', shop.shop_id).like('customer_phone', `%${tail(o.customer_phone)}`);
+      if (found.error) throw found.error;
+      const mine = found.data.filter(x => tail(x.customer_phone) === tail(o.customer_phone));
+      const files = await db.storage.from(BUCKET).remove(mine.flatMap(x => x.order_photos.map(p => p.path)));
+      if (files.error) throw files.error;
+      const rows = await db.from('order_photos').delete().in('order_id', mine.map(x => x.id));
+      if (rows.error) throw rows.error;
+      res = await db.rpc('erase_customer', { order_id: id });
+    }
+    if (res.error) throw res.error;
+    await load(); say(t('erased', { count: res.data }));
+  } catch (e) { fail('fail_erase', e); btn.disabled = false; }
 }
 function confirmText(id, patch) {
   const o = orders.find(x => x.id === id), rest = o ? round(o.total - o.paid) : 0;
@@ -930,6 +986,21 @@ async function adminChange(i, months) {
   if (error) fail('fail_save_change', error);
 }
 
+async function adminContact() {
+  await loadContact();
+  $('setwa').value = contact.whatsapp; $('setcliq').value = contact.cliq;
+}
+$('savecontact').onclick = async () => {
+  const phone = digits($('setwa').value);
+  say('');
+  if (phone && !validPhone(phone)) return say(t('need_phone'));
+  $('savecontact').disabled = true;
+  try {
+    const { error } = await db.rpc('admin_set_contact', { new_whatsapp: phone ? intl(phone) : '', new_cliq: $('setcliq').value.trim() });
+    if (error) fail('fail_save_change', error); else { await adminContact(); say(t('contact_saved')); }
+  } catch (e) { say(t('offline')); }
+  $('savecontact').disabled = false;
+};
 async function adminPlan(i) {
   say('');
   const x = shopList[i], plan = $('plan' + i).value;
@@ -961,7 +1032,7 @@ document.addEventListener('focusin', ({ target: el }) => {
 
 /* ===== التشغيل ===== */
 for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
-document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); });
+document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); adminContact(); });
 $('back').onclick = () => { say(''); refresh(); };
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 translatePage();

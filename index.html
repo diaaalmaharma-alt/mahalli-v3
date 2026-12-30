@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="24">
+<meta name="app-version" content="25">
 <meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=24" rel="stylesheet">
+<link href="css/style.css?v=25" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -45,6 +45,7 @@
 <section id="pending" hidden>
   <b id="pendingname"></b>
   <p data-t="pending_text"></p>
+  <a id="pendingcontact" class="wa" target="_blank" rel="noopener" data-t="contact_us"></a>
   <button id="recheck" data-t="recheck"></button>
   <button class="alt adm" data-t="admin_button" hidden></button>
   <button class="alt out" data-t="logout"></button>
@@ -52,6 +53,7 @@
 <section id="home" hidden>
   <h2 id="title"></h2>
   <p id="banner" hidden></p>
+  <div id="subscribe" class="panel" hidden></div>
   <div class="nav">
     <button id="navnew" data-t="nav_new"></button><button id="navorders" class="off" data-t="nav_orders"></button><button id="navprices" class="off" data-t="nav_prices" hidden></button><button id="navfinance" class="off" data-t="nav_finance" hidden></button><button id="navstaff" class="off" data-t="nav_staff" hidden></button>
   </div>
@@ -92,13 +94,14 @@
 </section>
 <section id="admin" hidden>
   <h2 data-t="admin_button"></h2>
+  <div class="panel form"><b data-t="contact_title"></b><small data-t="contact_hint"></small><label><span data-t="contact_whatsapp"></span><input id="setwa" type="tel" dir="ltr" data-ph="phone_short" autocomplete="off"></label><label><span data-t="contact_cliq"></span><input id="setcliq" dir="ltr" maxlength="40" autocomplete="off"></label><button id="savecontact" data-t="save"></button></div>
   <div id="shops"></div>
   <button id="back" class="alt" data-t="back"></button>
 </section>
 <p id="msg" role="status"></p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=24"></script>
-<script src="js/app.js?v=24"></script>
+<script src="js/strings.js?v=25"></script>
+<script src="js/app.js?v=25"></script>
 </body>
 </html>
