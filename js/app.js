@@ -1,4 +1,4 @@
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,7 +19,7 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'editOrder', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
+  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff'],
   staff: ['createOrder', 'viewOrders', 'editOrder']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
@@ -130,6 +130,7 @@ async function refresh() {
   $('title').textContent = shop.shops.name;
   show('home');
   applyPermissions();
+  cleanPhotos();
 }
 
 function applyPermissions() {
@@ -264,13 +265,18 @@ $('save').onclick = async () => {
   if (!due || due < day()) return say(t('need_due'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('number').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number').single();
     if (error) fail('fail_save_order', error);
     else {
       $('wa').href = receiptLink({ number: data.number, customer_name: name, customer_phone: phone, due_date: due, ...b });
       $('wa').hidden = false;
       qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
-      $('method').value = 'cash'; clearCustomer(); resetDue(); draw(); say(t('order_saved', { id: data.number }));
+      $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
+      const queue = newPhotos; newPhotos = []; drawNewPhotos();
+      if (queue.length) say(t('uploading'));
+      const failed = await uploadPhotos(data.id, queue.map(p => p.blob));
+      queue.forEach(p => URL.revokeObjectURL(p.url));
+      say(t(failed ? 'order_saved_no_photos' : 'order_saved', { id: data.number }));
     }
   } catch (e) { say(t('offline')); }
   $('save').disabled = false;
@@ -339,6 +345,105 @@ const notesEditor = o => editing?.id !== o.id ? '' : `<div class="chips">${tagBu
     <input maxlength="300" aria-label="${t('note_input')}" placeholder="${t('note_input')}" value="${esc(editing.note)}" oninput="editing.note=this.value">
     <button onclick="saveNotes()">${t('save_notes')}</button>`;
 
+/* ===== صور الطلب ===== */
+const BUCKET = 'order-photos', MAX_PHOTOS = 5, KEEP_PHOTO_DAYS = 60, URL_SECONDS = 3600;
+let newPhotos = []; // صور الطلب الجديد قبل حفظه: { blob, url }
+// تصغير الصورة قبل الرفع. imageOrientation يحافظ على اتجاه صورة الهاتف
+async function shrink(file) {
+  const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.7));
+  if (!blob) throw new Error('image');
+  return blob;
+}
+const photoInput = action => `<label class="photo-add">📷 ${t('add_photo')}<input type="file" accept="image/*" capture="environment" onchange="${action}"></label>`;
+function drawNewPhotos() {
+  $('newphotos').innerHTML = newPhotos.map((p, i) => `<span class="photo"><img src="${p.url}" alt="${t('photo')}"><button type="button" aria-label="${t('delete')}" onclick="dropNewPhoto(${i})">✕</button></span>`).join('')
+    + (newPhotos.length < MAX_PHOTOS ? photoInput('addNewPhoto(this)') : '');
+}
+function dropNewPhoto(i) { URL.revokeObjectURL(newPhotos.splice(i, 1)[0].url); drawNewPhotos(); }
+async function addNewPhoto(input) {
+  const file = input.files[0];
+  if (!file) return;
+  say('');
+  try { const blob = await shrink(file); newPhotos.push({ blob, url: URL.createObjectURL(blob) }); }
+  catch (e) { say(t('bad_photo')); }
+  drawNewPhotos();
+}
+// ترجع عدد الصور التي لم تُرفع. الطلب محفوظ قبلها، فلا يضيع بسبب صورة
+async function uploadPhotos(orderId, blobs) {
+  let failed = 0;
+  for (const blob of blobs) {
+    try {
+      const path = `${shop.shop_id}/${orderId}/${crypto.randomUUID()}.jpg`;
+      const up = await db.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
+      const row = up.error ? up : await db.from('order_photos').insert({ shop_id: shop.shop_id, order_id: orderId, path });
+      if (row.error) failed++;
+    } catch (e) { failed++; }
+  }
+  return failed;
+}
+async function addPhoto(input, id) {
+  const file = input.files[0];
+  if (!file) return;
+  let blob;
+  try { blob = await shrink(file); } catch (e) { return say(t('bad_photo')); }
+  say(t('uploading')); input.disabled = true;
+  const failed = await uploadPhotos(id, [blob]);
+  await load();
+  say(failed ? t('photo_failed') : '');
+}
+async function deletePhoto(id, photoId) {
+  if (!confirm(t('confirm_photo_delete'))) return;
+  say('');
+  const { path } = orders.find(o => o.id === id).order_photos.find(p => p.id === photoId);
+  const file = await db.storage.from(BUCKET).remove([path]);
+  const { error } = file.error ? file : await db.from('order_photos').delete().eq('id', photoId);
+  if (error) return fail('fail_save_change', error);
+  load();
+}
+// روابط مؤقتة: المخزن خاص، والرابط ينتهي بعد ساعة
+const photoUrls = {};
+const freshUrl = path => photoUrls[path]?.until > Date.now() ? photoUrls[path].url : '';
+async function loadPhotos(o) {
+  const paths = (o.order_photos || []).map(p => p.path).filter(path => !freshUrl(path));
+  if (!paths.length) return;
+  try {
+    const { data, error } = await db.storage.from(BUCKET).createSignedUrls(paths, URL_SECONDS);
+    if (error) return;
+    data.forEach(d => { if (d.signedUrl) photoUrls[d.path] = { url: d.signedUrl, until: Date.now() + (URL_SECONDS - 300) * 1000 }; });
+    if ($('photos' + o.id)) $('photos' + o.id).innerHTML = photosView(o);
+  } catch (e) { /* تبقى علامة الصورة، وتُعاد المحاولة عند فتح البطاقة */ }
+}
+function photosView(o) {
+  const list = o.order_photos || [];
+  return list.map(p => {
+    const url = esc(freshUrl(p.path));
+    return `<span class="photo">${url ? `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${t('photo')}" loading="lazy"></a>` : '<span class="wait">📷</span>'}${can('deletePhotos') ? `<button type="button" aria-label="${t('delete')}" onclick="deletePhoto(${o.id},${p.id})">✕</button>` : ''}</span>`;
+  }).join('') + (isOpen(o) && list.length < MAX_PHOTOS ? photoInput(`addPhoto(this,${o.id})`) : '');
+}
+// جهاز المالك يحذف مرة في اليوم صور الطلبات التي أُغلقت منذ 60 يوماً
+async function cleanPhotos() {
+  if (!can('deletePhotos')) return;
+  const key = 'photos-cleaned-' + shop.shop_id;
+  try {
+    if (localStorage.getItem(key) === day()) return;
+    const { data, error } = await db.from('order_photos').select('id, path, orders!inner(closed_at)')
+      .lt('orders.closed_at', new Date(Date.now() - KEEP_PHOTO_DAYS * 86400000).toISOString()).limit(100);
+    if (error) return;
+    if (data.length) {
+      const file = await db.storage.from(BUCKET).remove(data.map(p => p.path));
+      if (file.error) return;
+      await db.from('order_photos').delete().in('id', data.map(p => p.id));
+    }
+    if (data.length < 100) localStorage.setItem(key, day());
+  } catch (e) { /* نعيد المحاولة في الفتح القادم */ }
+}
+
 /* ===== الطلبات ===== */
 // الملغاة تظهر لمن يملك صلاحية الإلغاء
 const filters = () => ['active', 'delivered', ...(can('cancelOrder') ? ['cancelled'] : [])];
@@ -357,7 +462,7 @@ const loose = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/
 async function load() {
   const mine = ++latest, term = $('search').value.trim();
   $('list').textContent = t('loading');
-  const base = () => db.from('orders').select('*').eq('shop_id', shop.shop_id);
+  const base = () => db.from('orders').select('*, order_photos(id, path)').eq('shop_id', shop.shop_id);
   // النشطة: الأقرب موعداً (والمتأخر) أولاً. غيرها: الأحدث أولاً
   const top = q => (!term && filter === 'active' ? q.order('due_date', { ascending: true, nullsFirst: false }) : q)
     .order('id', { ascending: false }).limit(!term && filter === 'active' ? 200 : 100);
@@ -387,6 +492,7 @@ function list() {
   $('filters').hidden = !!searching;
   $('list').innerHTML = orders.filter(o => searching || inFilter(o)).map(card).join('')
     || t(searching ? 'no_results' : 'no_orders');
+  orders.filter(o => opened.has(o.id)).forEach(loadPhotos);
 }
 // البطاقة مختصرة، والتفاصيل تظهر باللمس. لا نعيد رسم القائمة حتى لا تضيع اختيارات البطاقة
 const opened = new Set();
@@ -394,6 +500,7 @@ function toggleCard(id) {
   opened.has(id) ? opened.delete(id) : opened.add(id);
   const el = $('order' + id), isOpen = el.classList.toggle('open', opened.has(id));
   el.querySelector('.who').setAttribute('aria-expanded', isOpen);
+  if (isOpen) loadPhotos(orders.find(o => o.id === id));
 }
 // زر الاسم لا يحتاج onclick خاصاً به: ضغطته تصل إلى البطاقة، ووجود الاثنين يفتحها ويغلقها معاً
 function cardTap(event, id) {
@@ -546,7 +653,7 @@ function card(o) {
     : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '')
       + `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, message))}">💬</a>`;
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
-    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
+    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${esc(o.customer_name)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
     ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
     ${notesView(o)}
@@ -554,6 +661,7 @@ function card(o) {
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
+      <div id="photos${o.id}" class="photos">${photosView(o)}</div>
       ${piecesLine(o.items) ? `<b>${piecesLine(o.items)}</b>` : ''}
       <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>
       ${open ? `<label>${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>` : ''}
@@ -828,6 +936,7 @@ document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db
 translatePage();
 resetDue();
 drawTags();
+drawNewPhotos();
 useCatalog(DEFAULTS);
 // عند الخروج (حتى من تبويب آخر) نعيد تحميل الصفحة حتى لا تبقى بيانات الحساب السابق
 db.auth.onAuthStateChange(event => {
