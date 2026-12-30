@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '29';
+const STRINGS_VERSION = '30';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -385,6 +385,7 @@ const STRINGS = {
     send_sms: "✉️ رسالة عادية",
     send_new_sms: "إرسال الإيصال المعدّل برسالة عادية",
     receipt_sms: "{shop}: طلب رقم {id}. المجموع {total}، المتبقي {rest}. التسليم {due}.",
+    update_ready: '🔄 يوجد تحديث جديد. اضغط هنا',
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -759,6 +760,7 @@ const STRINGS = {
     send_sms: "✉️ SMS",
     send_new_sms: "Send the updated receipt by SMS",
     receipt_sms: "{shop}: order {id}. Total {total}, remaining {rest}. Due {due}.",
+    update_ready: "🔄 A new version is ready. Tap here",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",

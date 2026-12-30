@@ -1,4 +1,4 @@
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -1167,6 +1167,26 @@ document.addEventListener('keydown', nextOnEnter);
 document.addEventListener('focusin', ({ target: el }) => {
   if (el.matches('input')) el.enterKeyHint = el.id === 'pass' ? 'go' : el.id === 'search' ? 'search' : fields().at(-1) === el ? 'done' : 'next';
 });
+
+/* ===== التحديث: التطبيق المثبّت قد يبقى مفتوحاً أياماً على نسخة قديمة ===== */
+let updateChecked = Date.now();
+const reloadApp = () => location.replace(appUrl + '?r=' + Date.now());
+// لا نعيد التحميل وحدنا إلا إذا لم يكن المستخدم في منتصف عمل
+const idle = () => !$('auth').hidden ? !$('email').value && !$('pass').value
+  : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'note', 'disc', 'paid'].some(id => $(id).value);
+async function checkUpdate() {
+  if (document.hidden || Date.now() - updateChecked < 60000) return;
+  updateChecked = Date.now();
+  try {
+    const page = await (await fetch(appUrl + '?check=' + Date.now(), { cache: 'no-store' })).text();
+    const latest = page.match(/name="app-version" content="(\d+)"/)?.[1];
+    if (!latest || +latest <= +APP_VERSION) return;
+    if (idle()) reloadApp(); else $('update').hidden = false;
+  } catch (e) { /* بلا إنترنت: نحاول لاحقاً */ }
+}
+$('update').onclick = reloadApp;
+document.addEventListener('visibilitychange', checkUpdate);
+setInterval(checkUpdate, 5 * 60000);
 
 /* ===== التشغيل ===== */
 for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
