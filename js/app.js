@@ -1,4 +1,4 @@
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -165,6 +165,7 @@ function translatePage() {
   document.querySelectorAll('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
   document.title = t('app_title');
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
+  $('version').textContent = t('version', { v: APP_VERSION });
   $('lang').textContent = t('switch_short'); $('lang').setAttribute('aria-label', t('switch_lang'));
 }
 
