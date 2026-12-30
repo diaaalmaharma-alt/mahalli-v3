@@ -1,4 +1,4 @@
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -241,7 +241,7 @@ $('lang').onclick = () => {
   try { localStorage.setItem('lang', LANG); } catch (e) { /* تبقى لهذه الجلسة */ }
   say(''); translatePage(); drawTags(); drawNewPhotos(); draw();
   if (shop) { applyPermissions(); if (!$('home').hidden) view(currentView); }
-  if (!$('admin').hidden) adminList();
+  if (!$('admin').hidden) { adminList(); drawIncome(); }
 };
 const creds = () => ({ email: $('email').value.trim(), password: $('pass').value });
 $('login').onclick = e => run(e.target, () => db.auth.signInWithPassword(creds()));
@@ -1065,17 +1065,56 @@ async function adminList() {
     const note = left !== null && left < 0 ? 'admin_msg_over' : left !== null && left <= 5 ? 'admin_msg_soon' : 'admin_msg_hello';
     const who = `<span>👤 ${esc(x.owner_name || t('no_name'))}</span>` + (x.phone ? `<div class="pay"><a class="chip" href="tel:+${esc(x.phone)}">📞 <bdi>+${esc(x.phone)}</bdi></a><a class="chip" target="_blank" rel="noopener" href="${esc(waCustomer(x.phone, () => t(note, { name: x.owner_name, shop: x.name, days: left, date: u ? dmy(u) : '' })))}">💬 ${t('whatsapp')}</a></div>` : '');
     const use = `<small>${t('admin_use', { date: dmy(x.created), count: x.order_count })}${x.last_order ? ' · ' + t('admin_last', { date: dmy(x.last_order) }) : ''}</small>`;
-    return `<div class="order"><b>${esc(x.name)}</b>${who}<span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span>${use}<span>${t('admin_plan', { plan: t('plan_' + x.plan), staff: x.staff_count })}</span>${planRow}<div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div></div>`;
+    return `<div class="order"><b>${esc(x.name)}</b>${who}<span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span>${use}<span>${t('admin_plan', { plan: t('plan_' + x.plan), staff: x.staff_count })}</span>${planRow}<div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div><div id="pay${i}" class="fix-box" hidden></div></div>`;
   }).join('') || t('no_shops'));
 }
-async function adminChange(i, months) {
+// التمديد: نسأل عن المبلغ المقبوض، ثم يُحفظ التمديد والمبلغ معاً في قاعدة البيانات
+function adminChange(i, months) {
   say('');
-  const x = shopList[i], plan = $('plan' + i).value, vars = { shop: x.name, email: x.owner_email, plan: t('plan_' + plan), period: months ? t('period_' + months) : '' };
-  if (!confirm(t(months ? 'confirm_extend' : 'confirm_stop', vars))) return;
-  // نعطّل الأزرار حتى لا تضيف ضغطتان متتاليتان المدة مرتين
-  $('shops').querySelectorAll('button').forEach(b => b.disabled = true);
-  const { error } = months ? await db.rpc('admin_extend', { sid: x.shop_id, months, new_plan: plan }) : await db.rpc('admin_stop', { sid: x.shop_id });
+  if (!months) return adminStop(i);
+  const plan = $('plan' + i).value;
+  $('pay' + i).hidden = false;
+  $('pay' + i).innerHTML = `<b>${t('extend_title', { period: t('period_' + months), plan: t('plan_' + plan) })}</b>
+    <label>${t('income_amount')}<input id="amount${i}" type="number" min="0" step="0.5" value="${PLAN_PRICES[plan] * months}"></label>
+    <small>${t('income_hint')}</small>
+    <div class="pay"><button onclick="adminExtend(${i},${months},'${plan}',this)">${t('income_confirm')}</button><button class="alt" onclick="$('pay${i}').hidden=true">${t('keep_order')}</button></div>`;
+}
+async function adminExtend(i, months, plan, btn) {
+  const raw = $('amount' + i).value, amount = round(+raw);
+  say('');
+  if (raw === '' || !(amount >= 0)) return say(t('need_amount'));
+  btn.disabled = true; // حتى لا تضيف ضغطتان متتاليتان المدة مرتين
+  try {
+    const { data, error } = await db.rpc('admin_extend', { sid: shopList[i].shop_id, months, new_plan: plan, amount });
+    if (error) { btn.disabled = false; return fail('fail_save_change', error); }
+    await Promise.all([adminList(), adminIncome()]);
+    say(t('extend_done', { date: dmy(data) }));
+  } catch (e) { btn.disabled = false; say(t('offline')); }
+}
+async function adminStop(i) {
+  const x = shopList[i];
+  if (!confirm(t('confirm_stop', { shop: x.name, email: x.owner_email }))) return;
+  const { error } = await db.rpc('admin_stop', { sid: x.shop_id });
   await adminList();
+  if (error) fail('fail_save_change', error);
+}
+let income = null, incomeOpen = false;
+async function adminIncome() {
+  const { data, error } = await db.rpc('admin_income');
+  if (error) { $('income').textContent = ''; return fail('fail_income', error); }
+  income = data; drawIncome();
+}
+function drawIncome() {
+  if (!income) return;
+  $('income').innerHTML = `<b>${t('income_title')}</b>${finRow(t('income_month'), money(+income.month))}${finRow(t('income_total'), money(+income.total))}
+    <button class="alt" aria-expanded="${incomeOpen}" onclick="incomeOpen=!incomeOpen;drawIncome()">${t(incomeOpen ? 'income_hide' : 'income_show', { count: income.rows.length })}</button>`
+    + (!incomeOpen ? '' : income.rows.map(r => `<div class="entry${r.voided ? ' voided' : ''}"><div class="sum"><b>${esc(r.shop_name)}</b><b>${money(+r.amount)}</b></div>
+      <div class="sum"><small>${dmy(r.day)} · ${t('plan_' + r.plan)} · ${t('period_' + r.months)}</small>${r.voided ? `<small class="bad">${t('income_voided')}</small>` : `<button class="link" onclick="voidIncome(${r.id})">${t('income_void')}</button>`}</div></div>`).join('') || `<p class="hint">${t('income_none')}</p>`);
+}
+async function voidIncome(id) {
+  if (!confirm(t('confirm_void_income'))) return;
+  const { error } = await db.rpc('admin_void_income', { row_id: id });
+  await adminIncome();
   if (error) fail('fail_save_change', error);
 }
 
@@ -1125,7 +1164,7 @@ document.addEventListener('focusin', ({ target: el }) => {
 
 /* ===== التشغيل ===== */
 for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
-document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); adminContact(); });
+document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); adminContact(); adminIncome(); });
 $('back').onclick = () => { say(''); refresh(); };
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 translatePage();
