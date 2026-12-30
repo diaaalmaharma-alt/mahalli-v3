@@ -1,4 +1,4 @@
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -96,6 +96,10 @@ const pieces = items => round(items.reduce((a, x) => {
   const c = x.cat || (x.l ? CARPETS : (catalog.items.find(i => i.name === x.name) || DEFAULTS.items.find(i => i.name === x.name))?.cat);
   return PIECE_CATS.includes(c) ? a + +x.qty : a;
 }, 0));
+// ما يُكتب على قطعة القماش التي تُكبس على السجادة: الاسم ورقم الطلب
+const carpetCount = items => round(items.reduce((a, x) => x.cat === CARPETS || x.l ? a + +x.qty : a, 0));
+const clothLabel = o => carpetCount(o.items) > 0
+  ? `<small>${t('cloth_hint', { n: carpetCount(o.items) })}</small><b><bdi>${esc(o.customer_name)}</bdi> <bdi>${o.number}</bdi></b>` : '';
 const piecesLine = items => pieces(items) > 0 ? t('pieces', { n: pieces(items) }) : '';
 const receiptLink = o => wa(o.customer_phone, t('receipt', { shop: shop.shops.name, id: o.number, name: o.customer_name,
   items: [...o.items.map(itemLine), piecesLine(o.items)].filter(Boolean).join('\n'), total: money(+o.total), paid: money(+o.paid),
@@ -270,6 +274,8 @@ $('save').onclick = async () => {
     else {
       $('wa').href = receiptLink({ number: data.number, customer_name: name, customer_phone: phone, due_date: due, ...b });
       $('wa').hidden = false;
+      $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
+      $('label').hidden = !$('label').innerHTML;
       qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
@@ -292,6 +298,7 @@ async function customerOrders(filterBy) {
 }
 function customerTyping(event) {
   clearCustomer();
+  $('label').hidden = true; // بدأ طلب جديد
   const byPhone = event.target.id === 'cphone', num = digits($('cphone').value), name = $('cname').value.trim();
   if (byPhone ? num.length < 4 : name.length < 2) return;
   custTimer = setTimeout(async () => {
@@ -661,6 +668,7 @@ function card(o) {
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
+      ${open && clothLabel(o) ? `<div class="cloth">${clothLabel(o)}</div>` : ''}
       <div id="photos${o.id}" class="photos">${photosView(o)}</div>
       ${piecesLine(o.items) ? `<b>${piecesLine(o.items)}</b>` : ''}
       <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>

@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط.
-const STRINGS_VERSION = '22';
+const STRINGS_VERSION = '23';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -68,6 +68,7 @@ const STRINGS = {
     photo_failed: 'لم تُرفع الصورة. تأكد من الإنترنت وحاول مرة أخرى.',
     order_saved_no_photos: 'تم حفظ الطلب رقم {id} ✅ لكن لم تُرفع كل الصور. أضفها من بطاقة الطلب.',
     confirm_photo_delete: 'حذف الصورة نهائياً؟',
+    cloth_hint: 'اكتب على قماشة كل سجادة (عدد السجاد: {n})',
     pieces: 'عدد القطع: {n}',
     known_customer: 'زبون سابق. عدد طلباته: {count}',
     customer_debt: 'عليه دين: {amount}',
