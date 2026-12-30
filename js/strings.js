@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '28';
+const STRINGS_VERSION = '29';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -78,7 +78,7 @@ const STRINGS = {
     cliq: 'كليك',
     due_date: 'موعد التسليم',
     save_order: 'حفظ الطلب',
-    send_receipt: 'إرسال الإيصال عبر واتساب',
+    send_receipt: '💬 إيصال واتساب',
 
     notes: 'ملاحظات',
     note_input: 'ملاحظة أخرى (اختيارية)',
@@ -381,6 +381,10 @@ const STRINGS = {
     confirm_void_income: "إلغاء هذا السجل؟ يبقى ظاهراً ولا يُحسب في الدخل، ولا تتغير مدة اشتراك المحل.",
     fail_income: "تعذّر تحميل سجل الاشتراكات: {reason}",
     err_income: "السجل غير موجود أو أُلغي من قبل.",
+    sms: "رسالة",
+    send_sms: "✉️ رسالة عادية",
+    send_new_sms: "إرسال الإيصال المعدّل برسالة عادية",
+    receipt_sms: "{shop}: طلب رقم {id}. المجموع {total}، المتبقي {rest}. التسليم {due}.",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -462,7 +466,7 @@ const STRINGS = {
     cliq: "CliQ",
     due_date: "Due date",
     save_order: "Save order",
-    send_receipt: "Send receipt on WhatsApp",
+    send_receipt: "💬 WhatsApp receipt",
     notes: "Notes",
     note_input: "Another note (optional)",
     tag_urgent: "Urgent",
@@ -751,6 +755,10 @@ const STRINGS = {
     confirm_void_income: "Cancel this entry? It stays visible but is not counted as income, and the shop's subscription does not change.",
     fail_income: "Could not load the subscription log: {reason}",
     err_income: "The entry was not found or was already cancelled.",
+    sms: "SMS",
+    send_sms: "✉️ SMS",
+    send_new_sms: "Send the updated receipt by SMS",
+    receipt_sms: "{shop}: order {id}. Total {total}, remaining {rest}. Due {due}.",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",

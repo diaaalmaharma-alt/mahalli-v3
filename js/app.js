@@ -1,4 +1,4 @@
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -138,6 +138,9 @@ function validPhone(phone) {
 }
 const waCustomer = (phone, write) => wa(phone, inArabic(write)); // رسالة تصل إلى شخص خارج التطبيق
 const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
+// رسالة عادية (SMS) لمن لا يستعمل واتساب. الصيغة ?& تعمل على آيفون وأندرويد
+const sms = (phone, text) => `sms:+${intl(phone)}?&body=${encodeURIComponent(text)}`;
+const contactRow = (phone, text) => `<div class="contacts"><a href="tel:+${intl(phone)}">📞 ${t('call')}</a><a class="notify" target="_blank" rel="noopener" href="${esc(wa(phone, text))}">💬 ${t('whatsapp')}</a><a class="sms" href="${esc(sms(phone, text))}">✉️ ${t('sms')}</a></div>`;
 const itemLine = x => t('item_line', { name: lineName(x), qty: x.qty });
 // القطع التي تدخل المحل وتخرج منه (ملابس وسجاد). الطلبات القديمة لا تحفظ القسم، فنعرفه من اسم الصنف
 const PIECE_CATS = ['ملابس', CARPETS];
@@ -155,6 +158,8 @@ const message = (key, vars) => fillText(shop.shops.messages?.[key === 'ready_mes
 const receiptLink = o => waCustomer(o.customer_phone, () => message('receipt', { shop: shop.shops.name, id: o.number, name: o.customer_name,
   items: [...o.items.map(itemLine), piecesLine(o.items)].filter(Boolean).join('\n'), total: money(+o.total), paid: money(+o.paid),
   rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' }));
+// إيصال مختصر للرسالة العادية: الرسالة العربية الطويلة تُحسب عدة رسائل
+const receiptSms = o => sms(o.customer_phone, inArabic(() => t('receipt_sms', { shop: shop.shops.name, id: o.number, total: money(+o.total), rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' })));
 function translatePage() {
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
   document.querySelectorAll('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
@@ -352,7 +357,8 @@ $('save').onclick = async () => {
     if (error) fail('fail_save_order', error);
     else {
       $('wa').href = receiptLink({ number: data.number, customer_name: name, customer_phone: phone, due_date: due, ...b });
-      $('wa').hidden = false;
+      $('sms').href = receiptSms({ number: data.number, customer_phone: phone, due_date: due, ...b });
+      $('sent').hidden = false;
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
       $('label').hidden = !$('label').innerHTML;
       qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
@@ -736,14 +742,14 @@ function card(o) {
     : open ? `<button class="main" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
   const actions = cancelled ? '' : paying === o.id
     ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
-    : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '')
-      + (!o.customer_phone ? '' : `<a class="icon" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, text))}">💬</a>`);
+    : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '');
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
     <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} <bdi>${esc(customerName(o.customer_name))}</bdi></button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
     ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
     ${notesView(o)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
+    ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text)}
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
@@ -757,7 +763,7 @@ function card(o) {
       ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
       ${editBox(o)}
       ${!open && o.customer_phone && can('eraseCustomer') ? `<button class="alt danger" onclick="eraseCustomer(${o.id},this)">${t('erase_customer')}</button>` : ''}
-      ${o.edited_at && !cancelled ? `<a target="_blank" rel="noopener" href="${esc(receiptLink(o))}">${t('send_new_receipt')}</a>` : ''}
+      ${o.edited_at && !cancelled ? `<a target="_blank" rel="noopener" href="${esc(receiptLink(o))}">${t('send_new_receipt')}</a><a href="${esc(receiptSms(o))}">${t('send_new_sms')}</a>` : ''}
       ${historyView(o)}
       ${cancelBox(o)}
     </div></div>`;
@@ -919,7 +925,7 @@ function debtsWindow() {
     <small>${dmy(d.date)}</small>
     <div class="actions">${paying === d.id
       ? `<b>${t('how_paid', { amount: (+d.rest).toFixed(REGION.decimals) })}</b><button class="main" onclick="payDebt(${d.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payDebt(${d.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="paying=null;drawFinance()">✕</button>`
-      : `<button class="main" onclick="paying=${d.id};drawFinance()">${t('collect')}</button><a class="icon" aria-label="${t('call')}" href="tel:+${intl(d.phone)}">📞</a><a class="icon notify" aria-label="${t('whatsapp')}" target="_blank" rel="noopener" href="${esc(waCustomer(d.phone, () => t('delivered_message', { shop: shop.shops.name, id: d.number }) + t('ready_rest', { amount: money(+d.rest) })))}">💬</a>`}</div></div>`).join('');
+      : `<button class="main" onclick="paying=${d.id};drawFinance()">${t('collect')}</button>`}</div>${contactRow(d.phone, inArabic(() => t('delivered_message', { shop: shop.shops.name, id: d.number }) + t('ready_rest', { amount: money(+d.rest) })))}</div>`).join('');
   return `<div class="panel big"><span>${t('debts_delivered')}</span><b>${money(debtsTotal())}</b></div>`
     + (rows || `<p class="hint">${t('no_debts')}</p>`)
     + `<div class="panel">${finRow(t('debts_active'), money(+fin.active_owed))}<button class="alt" onclick="filter='active';view('orders')">${t('show_active')}</button></div>`;
