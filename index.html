@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="26">
+<meta name="app-version" content="27">
 <meta name="theme-color" content="#0e7490">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,11 +12,11 @@
 <link rel="apple-touch-icon" href="icons/wash-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=26" rel="stylesheet">
+<link href="css/style.css?v=27" rel="stylesheet">
 </head>
 <body>
 <div class="card">
-<header><img src="icons/wash.svg" alt="" width="56" height="56"><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
+<header><button id="lang" type="button"></button><img src="icons/wash.svg" alt="" width="56" height="56"><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
 <section id="auth">
   <input id="email" type="email" data-ph="email" dir="ltr" autocomplete="username">
   <input id="pass" type="password" data-ph="password" dir="ltr" autocomplete="current-password">
@@ -35,7 +35,7 @@
   <b data-t="shop_name_question"></b>
   <input id="shopname" data-ph="shop_name_example" maxlength="60">
   <input id="ownername" data-ph="owner_name" maxlength="60" autocomplete="name">
-  <input id="ownerphone" type="tel" data-ph="owner_phone" dir="rtl" autocomplete="tel">
+  <input id="ownerphone" type="tel" data-ph="owner_phone" dir="auto" autocomplete="tel">
   <button id="create" data-t="create_shop"></button>
   <small class="hint" data-t="trial_hint"></small>
   <b data-t="join_title"></b>
@@ -104,7 +104,7 @@
 <p id="msg" role="status"></p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=26"></script>
-<script src="js/app.js?v=26"></script>
+<script src="js/strings.js?v=27"></script>
+<script src="js/app.js?v=27"></script>
 </body>
 </html>
