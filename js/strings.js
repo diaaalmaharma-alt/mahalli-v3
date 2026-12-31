@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '50';
+const STRINGS_VERSION = '51';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -737,6 +737,15 @@ const STRINGS = {
     err_points: "نقاط الزبون لا تكفي لهذه الهدية.",
     err_reward: "تغيّرت قائمة الهدايا. افتح التطبيق من جديد.",
     err_link: "تأكد من الروابط. انسخ كل رابط من خرائط جوجل أو فيسبوك أو إنستغرام.",
+    welcome_title: "أهلاً بك في محلّي برو 👋",
+    welcome_text: "سؤالان فقط، وبعدها تبدأ تسجيل طلباتك.",
+    prices_step: "هذه أسعار مقترحة. عدّلها إلى أسعار محلك، ثم اضغط «حفظ الأسعار».",
+    ready_to_go: "محلك جاهز ✅ سجّل أول طلب.",
+    starter_title: "خطوات البداية",
+    starter_hide: "إخفاء",
+    step_prices: "اكتب أسعارك",
+    step_order: "سجّل أول طلب",
+    step_push: "شغّل إشعارات هاتفك",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -1463,6 +1472,15 @@ const STRINGS = {
     err_points: "The customer does not have enough points for this gift.",
     err_reward: "The gift list changed. Reopen the app.",
     err_link: "Check the links. Copy each one from Google Maps, Facebook or Instagram.",
+    welcome_title: "Welcome to Mahalli Pro 👋",
+    welcome_text: "Just two questions, then you can start taking orders.",
+    prices_step: "These are suggested prices. Change them to yours, then press \"Save prices\".",
+    ready_to_go: "Your shop is ready ✅ Take your first order.",
+    starter_title: "Getting started",
+    starter_hide: "Hide",
+    step_prices: "Set your prices",
+    step_order: "Take your first order",
+    step_push: "Turn on phone notifications",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",

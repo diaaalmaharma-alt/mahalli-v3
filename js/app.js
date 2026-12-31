@@ -1,4 +1,4 @@
-const APP_VERSION = '50';
+const APP_VERSION = '51';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -414,7 +414,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, review_url, facebook, instagram, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, last_order_number, review_url, facebook, instagram, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) {
     if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
@@ -661,13 +661,14 @@ function togglePick(kind, k) {
 async function savePicks(btn) {
   btn.disabled = true; say('');
   const kept = qty, keptCarpets = carpets;
+  const first = samplePrices && !catalog.sections;
   const data = { ...structuredClone(catalog), sections: picks.sections, services: picks.services, ...(samplePrices && { sample: true }) };
   try {
     const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data, updated_at: new Date().toISOString() }).select('shop_id').single();
     if (error) { btn.disabled = false; return fail('fail_save_change', error); }
     picks = null; useCatalog(data); qty = kept; carpets = keptCarpets; draw();
     if (currentView === 'settings') openSettings(null);
-    say(t('settings_saved'));
+    if (first) { view('prices'); scrollTo(0, 0); } else say(t('settings_saved'));
   } catch (e) { btn.disabled = false; say(t('offline')); }
 }
 function feesPage() {
@@ -690,9 +691,25 @@ async function saveFees(btn) {
 function drawSetup() {
   const on = samplePrices && shop && can('editPrices');
   $('sample').hidden = !on;
+  // محل جديد: الشاشة كلها لسؤال واحد، حتى يختار أقسامه
+  const welcome = !!on && !catalog.sections;
+  $('newview').classList.toggle('welcome', welcome);
+  drawStarter();
   if (!on) return;
   $('sample').className = catalog.sections ? 'note' : 'panel setup';
-  $('sample').innerHTML = catalog.sections ? `${t('sample_prices')} <button type="button" class="link" onclick="view('prices')">${t('set_prices')}</button>` : sectionPicker(true);
+  $('sample').innerHTML = catalog.sections ? `${t('sample_prices')} <button type="button" class="link" onclick="view('prices')">${t('set_prices')}</button>` : `<div class="hello"><h2>${t('welcome_title')}</h2><p>${t('welcome_text')}</p></div>` + sectionPicker(true);
+}
+/* خطوات البداية: تختفي وحدها بعد إكمالها، أو بزر الإخفاء */
+const starterHidden = () => { try { return localStorage.getItem('starter') === 'done'; } catch (e) { return false; } };
+function hideStarter() { try { localStorage.setItem('starter', 'done'); } catch (e) { /* اختياري */ } $('starter').hidden = true; }
+function drawStarter() {
+  const mine = shop && shop.role === 'owner' && !shop.expired && catalog?.sections;
+  const steps = !mine ? [] : [['step_prices', !samplePrices, "view('prices')"], ['step_order', +shop.shops.last_order_number > 0, "$('cname').focus()"], ['step_push', pushOn, "view('notes')"]];
+  const on = steps.some(([, done]) => !done) && !starterHidden();
+  $('starter').hidden = !on;
+  $('starter').innerHTML = !on ? '' : `<div class="panel starter"><div class="sum"><b>🚀 ${t('starter_title')}</b><button type="button" class="link" onclick="hideStarter()">${t('starter_hide')}</button></div>${steps.map(([key, done, go]) =>
+    done ? `<span class="done">✅ ${t(key)}</span>` : `<button type="button" class="step-go" onclick="${go}">◻️ ${t(key)}</button>`).join('')}</div>`;
+  if (on) $('sample').hidden = true; // البطاقة تذكّر بالأسعار، فلا داعي للتنبيه الثاني
 }
 function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
 function draw() {
@@ -766,6 +783,7 @@ $('save').onclick = async () => {
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
       $('label').hidden = !$('label').innerHTML;
       gift = null; clearPoints(); finishRequest(phone);
+      shop.shops.last_order_number = data.number;
       qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
@@ -1332,6 +1350,7 @@ function fillReady() {
   addingItem = false; editor(); say(t('ready_added'));
 }
 function editor() {
+  $('pricestep').hidden = !samplePrices; $('pricestep').textContent = t('prices_step');
   const sections = sectionsOf(draft), services = offered(draft);
   if (!sections.includes(priceCat)) priceCat = sections[0];
   if (!services.includes(priceSvc)) priceSvc = services[0];
@@ -1366,11 +1385,12 @@ $('saveprices').onclick = async () => {
   if (bad) { priceCat = bad.cat; justAdded.add(bad); renaming = !bad.name; editor(); return say(bad.name ? t('need_price_for', { name: bad.name }) : t('need_item_data')); }
   if (!(draft.rate > 0) || draft.sizes.some(([l, w]) => !(l > 0 && w > 0))) { priceCat = CARPETS; editor(); return say(t(draft.rate > 0 ? 'need_size_data' : 'need_rate')); }
   delete draft.sample; // صارت أسعار المحل
+  const first = samplePrices;
   $('saveprices').disabled = true;
   try {
     const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data: draft, updated_at: new Date().toISOString() }).select('shop_id').single();
     if (error) fail('fail_save_prices', error);
-    else { samplePrices = false; keepPicked(() => useCatalog(draft)); draft = structuredClone(catalog); addingItem = renaming = false; justAdded = new Set(); editor(); say(t('prices_saved')); }
+    else { samplePrices = false; keepPicked(() => useCatalog(draft)); draft = structuredClone(catalog); addingItem = renaming = false; justAdded = new Set(); if (first) { view('new'); scrollTo(0, 0); } else editor(); say(t(first ? 'ready_to_go' : 'prices_saved')); }
   } catch (e) { say(t('offline')); }
   $('saveprices').disabled = false;
 };
@@ -1756,6 +1776,7 @@ async function checkPush() {
     }
   } catch (e) { /* يبقى الزر ظاهراً */ }
   if (currentView === 'notes') drawNotes();
+  drawStarter();
 }
 function pushRow() {
   if (pushOn) return `<div class="note-row"><i aria-hidden="true">📲</i><span>${t('push_is_on')}</span><button class="link" onclick="stopPush()">${t('push_stop')}</button></div>`;
@@ -1776,7 +1797,7 @@ async function startPush(btn) {
     const sub = await worker.pushManager.getSubscription() || await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const saved = await saveSubscription(sub);
     if (saved.error) throw saved.error;
-    pushOn = true; drawNotes();
+    pushOn = true; drawNotes(); drawStarter();
     const test = await db.functions.invoke('push', { body: { action: 'test' } });
     say(t(test.data?.sent ? 'push_tested' : 'push_test_failed'));
   } catch (e) { drawNotes(); fail('push_failed', e); }

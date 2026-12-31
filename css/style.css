@@ -1,4 +1,4 @@
-:root{--v:"50"}
+:root{--v:"51"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -229,3 +229,10 @@ a.link-button{display:block;text-align:center;border-radius:12px;padding:12px;ba
 .long{overflow-wrap:anywhere}
 .points{background:#ecfeff;color:#134e4a;border-radius:12px;padding:10px 12px;font-size:14px}.points label{display:grid;gap:6px}
 #loyal.gift-note{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#loyal.gift-note span{flex-basis:100%}
+/* ===== أول مرة ===== */
+#newview.welcome .col-side,#newview.welcome .col-main>:not(#sample){display:none!important}
+.hello{text-align:center;display:grid;gap:4px;padding:6px 0 10px}.hello h2{font-size:22px}.hello p{color:#475569}
+.step-note{background:#fef9c3;color:#713f12;border-radius:12px;padding:10px 12px;font-size:14px}
+.starter{background:#f0fdfa}.starter .done{color:#0f766e;font-size:15px;padding:4px 2px}
+button.step-go{background:#fff;color:#0f172a;border:1px solid #99f6e4;text-align:start;padding:11px 12px;font-weight:700}
+.tabs.service button{font-size:13px;padding-inline:1px}
