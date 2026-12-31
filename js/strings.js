@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '41';
+const STRINGS_VERSION = '42';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -533,9 +533,9 @@ const STRINGS = {
     no_svc_price: "لم تُكتب أسعار «{service}» بعد.",
     write_prices: "اكتب الأسعار الآن",
     ask_owner_prices: "اطلب من صاحب المحل كتابتها.",
-    choose_item: "اختر القطعة",
-    other_item: "قطعة أخرى، أكتب اسمها",
-    add_item: "+ إضافة قطعة",
+    choose_item: "اختر ما تريد إضافته",
+    other_item: "شيء آخر، أكتب اسمه",
+    add_item: "+ إضافة",
     offered_title: "الخدمات التي يقدّمها محلك:",
     confirm_item_delete: "حذف «{name}» من قائمة الأسعار؟ الطلبات السابقة لا تتأثر.",
     need_price_for: "اكتب سعراً لـ «{name}»، أو احذفه بالضغط على ✕.",
@@ -548,6 +548,8 @@ const STRINGS = {
     no_items_yet: "لا توجد قطع في هذه الخدمة. اضغط «إضافة قطعة».",
     edit_names: "✏️ الأسماء والحذف",
     done_editing: "✓ تم",
+    add_piece: "إضافة قطعة",
+    add_service: "إضافة خدمة",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -1085,6 +1087,8 @@ const STRINGS = {
     no_items_yet: "No items in this service. Press \"Add an item\".",
     edit_names: "✏️ Names and delete",
     done_editing: "✓ Done",
+    add_piece: "Add an item",
+    add_service: "Add a service",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",

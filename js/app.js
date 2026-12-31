@@ -1,4 +1,4 @@
-const APP_VERSION = '41';
+const APP_VERSION = '42';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -434,6 +434,16 @@ function totals() {
   $('total').textContent = money(b.total);
   $('bill').hidden = !b.items.length;
 }
+// تعديل الأسعار أثناء تسجيل طلب لا يمسح ما اختير: نربط الكميات بالاسم والقسم بدل الترتيب
+function keepPicked(change) {
+  const picked = catalog.items.flatMap((x, i) => SERVICES.map(k => [x.cat + '|' + x.name, k, qty[qtyKey(i, k)]])).filter(([, , n]) => n > 0), rugs = carpets;
+  change(); carpets = rugs;
+  for (const [id, k, n] of picked) {
+    const i = catalog.items.findIndex(x => x.cat + '|' + x.name === id);
+    if (i >= 0 && servicesOf(catalog.items[i]).includes(k)) qty[qtyKey(i, k)] = n;
+  }
+  draw();
+}
 let samplePrices = false; // المحل لم يحفظ أسعاره بعد
 /* أقسام المحل وخدماته: تظهر للمحل الجديد أول مرة، وبعدها من الإعدادات */
 let picks = null;
@@ -485,6 +495,7 @@ function draw() {
       const price = priceFor(x, cat === CLOTHES ? service : 'wash'), key = qtyKey(i, cat === CLOTHES ? service : 'wash');
       return x.cat !== cat || !(price > 0) ? '' : `<div class="item"><span><i aria-hidden="true">${itemIcon(x.name, x.cat)}</i>${esc(itemName(x.name))}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty('${key}',(qty['${key}']||0)+1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${qty[key] || 0}" onchange="setQty('${key}',this.value)"><button class="alt" onclick="setQty('${key}',(qty['${key}']||0)-1)">−</button></span></div>`;
     }).join('');
+  if (cat !== CARPETS && shop && can('editPrices')) $('items').innerHTML += `<button type="button" class="add-card" onclick="addFromOrder()"><i>+</i>${t(cat === CLOTHES ? 'add_piece' : 'add_service')}</button>`;
   if (cat === CLOTHES && !catalog.items.some(x => x.cat === CLOTHES && priceFor(x, service) > 0)) $('items').innerHTML += `<div class="panel empty"><span>${t('no_svc_price', { service: t('svc_' + service) })}</span>${shop && can('editPrices') ? `<button type="button" onclick="openPriceList('${service}')">${t('write_prices')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
   if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span><i aria-hidden="true">${CARPET_ICON}</i>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">${t('add')}</button></span></div>`).join('')
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
@@ -988,11 +999,14 @@ async function change(id, patch, confirmed = false) {
 
 /* ===== الأسعار ===== */
 // أصناف شائعة ليست في قائمة المحل: لمسة تضيف الاسم، والمحل يكتب سعره
-const COMMON_CLOTHES = ['جينز', 'بلوزة', 'شماغ', 'ربطة عنق', 'شرشف', 'ستارة', 'مخدة'];
+const COMMON = { 'ملابس': ['جينز', 'بلوزة', 'شماغ', 'ربطة عنق', 'شرشف', 'ستارة', 'مخدة'], 'كنب': ['كرسي', 'فرشة سرير مفرد', 'فرشة سرير مزدوج'],
+  'سيارات': ['غسيل خارجي فقط', 'غسيل داخلي فقط', 'غسيل محرك', 'تلميع', 'غسيل باص'] };
 /* قائمة الأسعار: قسم واحد في كل مرة، وفي الملابس خدمة واحدة. تظهر القطع التي لها سعر في هذه الخدمة فقط */
 let showEnglish = false, priceCat = 'ملابس', priceSvc = 'wash', addingItem = false, renaming = false, justAdded = new Set();
 const priceKey = () => priceCat === CLOTHES && priceSvc !== 'wash' ? priceSvc : 'price';
 const shownInList = x => x.cat === priceCat && (priceCat !== CLOTHES || x[priceKey()] > 0 || justAdded.has(x));
+// من شاشة الطلب الجديد: يفتح أسعار القسم نفسه مع قائمة الإضافة
+function addFromOrder() { priceCat = cat; priceSvc = service; view('prices'); addingItem = true; editor(); scrollTo(0, 0); }
 function openPriceList(service) { priceCat = CLOTHES; priceSvc = service; view('prices'); }
 function pricePage(change) { change(); addingItem = renaming = false; justAdded = new Set(); editor(); }
 function suggest(name) {
@@ -1030,7 +1044,7 @@ function editor() {
     return;
   }
   const list = draft.items.map((x, i) => [x, i]).filter(([x]) => shownInList(x));
-  const known = [...draft.items.filter(x => x.cat === priceCat && !shownInList(x)).map(x => x.name), ...DEFAULTS.items.filter(x => x.cat === priceCat).map(x => x.name), ...(clothes ? COMMON_CLOTHES : [])];
+  const known = [...draft.items.filter(x => x.cat === priceCat && !shownInList(x)).map(x => x.name), ...DEFAULTS.items.filter(x => x.cat === priceCat).map(x => x.name), ...(COMMON[priceCat] || [])];
   const missing = [...new Set(known)].filter(name => name && !list.some(([x]) => x.name.trim() === name));
   const readyLeft = clothes && DEFAULTS.items.some(r => r.cat === CLOTHES && !draft.items.some(y => y.cat === CLOTHES && y.name.trim() === r.name));
   $('editor').innerHTML = tabs
@@ -1055,7 +1069,7 @@ $('saveprices').onclick = async () => {
   try {
     const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data: draft, updated_at: new Date().toISOString() }).select('shop_id').single();
     if (error) fail('fail_save_prices', error);
-    else { samplePrices = false; useCatalog(draft); draft = structuredClone(catalog); addingItem = renaming = false; justAdded = new Set(); editor(); say(t('prices_saved')); }
+    else { samplePrices = false; keepPicked(() => useCatalog(draft)); draft = structuredClone(catalog); addingItem = renaming = false; justAdded = new Set(); editor(); say(t('prices_saved')); }
   } catch (e) { say(t('offline')); }
   $('saveprices').disabled = false;
 };
