@@ -1,4 +1,4 @@
-const APP_VERSION = '52';
+const APP_VERSION = '53';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -1083,13 +1083,22 @@ async function load() {
   const data = error ? [] : [...(first?.data || []), ...main.data.filter(o => !first?.data.some(f => f.id === o.id))];
   if (mine !== latest) return; // وصلت نتيجة أقدم من آخر بحث
   if (error) { $('list').textContent = ''; return fail('fail_orders', error); }
-  searching = term; orders = data; list(); drawRequests();
+  searching = term; orders = data;
+  if (!term && filter === 'active') tabCount = { active: data.length, ready: data.filter(o => o.status === 'ready').length };
+  list(); drawRequests();
 }
 $('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
-let onlyVisits = false;
+let onlyVisits = false, tabCount = {};
+// النشطة مجمّعة: المتأخر، ثم اليوم وبكرا وما بعده، ثم الجاهز الذي ينتظر صاحبه
+function byDay() {
+  const groups = [['group_late', o => o.due_date && o.due_date < day()], ['due_today', o => o.due_date === day()], ['due_tomorrow', o => o.due_date === day(1)], ['group_later', () => true]];
+  let left = orders.filter(o => o.status === 'received');
+  const parts = groups.map(([key, test]) => { const rows = left.filter(test); left = left.filter(o => !rows.includes(o)); return [key, rows]; }).concat([['group_ready', orders.filter(o => o.status === 'ready')]]);
+  return parts.filter(([, rows]) => rows.length).map(([key, rows]) => `<b class="day${key === 'group_late' ? ' bad' : ''}">${t(key)} (${rows.length})</b>` + rows.map(card).join('')).join('');
+}
 function list() {
   $('filters').style.gridTemplateColumns = `repeat(${filters().length},1fr)`;
-  $('filters').innerHTML = filters().map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();drawRequests();load()">${t('filter_' + k)}</button>`).join('');
+  $('filters').innerHTML = filters().map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();drawRequests();load()">${t('filter_' + k)}${tabCount[k] ? ` <small>${tabCount[k]}</small>` : ''}</button>`).join('');
   $('filters').hidden = !!searching;
   // المواعيد: طلبات التوصيل النشطة مرتبة باليوم ثم الساعة
   const visits = searching || filter !== 'active' ? [] : orders.filter(o => isOpen(o) && (o.address || o.visit_time || o.tags?.includes('delivery')));
@@ -1098,7 +1107,7 @@ function list() {
   const waiting = !searching && filter === 'ready' ? orders.filter(inFilter) : [];
   $('list').innerHTML = (waiting.length ? `<p class="hint">${t('ready_summary', { count: waiting.length, amount: money(sum(waiting.map(o => o.total - o.paid))) })}</p>` : '')
     + (visits.length ? `<button type="button" class="chip visits${onlyVisits ? ' on' : ''}" aria-pressed="${onlyVisits}" onclick="onlyVisits=!onlyVisits;list()">🚚 ${t('visits_button', { n: visits.length })}</button>` : '')
-    + (onlyVisits ? visits.sort(byTime).map((o, i, all) => (i && all[i - 1].due_date === o.due_date ? '' : `<b class="day">${o.due_date === day() ? t('due_today') + ' · ' : ''}${o.due_date ? shortDate(o.due_date) : ''}</b>`) + card(o)).join('') : orders.filter(o => searching || inFilter(o)).map(card).join(''))
+    + (onlyVisits ? visits.sort(byTime).map((o, i, all) => (i && all[i - 1].due_date === o.due_date ? '' : `<b class="day">${o.due_date === day() ? t('due_today') + ' · ' : ''}${o.due_date ? shortDate(o.due_date) : ''}</b>`) + card(o)).join('') : !searching && filter === 'active' ? byDay() : orders.filter(o => searching || inFilter(o)).map(card).join(''))
     || t(searching ? 'no_results' : filter === 'ready' ? 'no_ready' : 'no_orders');
   orders.filter(o => opened.has(o.id)).forEach(loadPhotos);
 }
@@ -1260,22 +1269,28 @@ function card(o) {
   const waited = daysReady(o), remind = waited > 0;
   const text = inArabic(() => (remind ? t('remind_message', { name: realName(o), shop: shop.shops.name, id: o.number, ago: daysAgo(waited) }).replace(' ،', '،')
     : o.plate && o.status === 'ready' && allCars(o.items) && !shop.shops.messages?.ready ? t('car_ready', { shop: shop.shops.name, plate: o.plate }) : message(messageKey, { shop: shop.shops.name, id: o.number })) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : ''));
-  const main = rest > 0 ? `<button class="main" onclick="askPay(${o.id})">${t(open ? 'deliver_collect' : 'collect')}</button>`
-    : open ? `<button class="main" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
+  const working = o.status === 'received';
+  const headed = !searching && filter === 'active' && working && (o.due_date === day() || o.due_date === day(1)); // العنوان فوقه يذكر اليوم
+  // الخطوة التالية هي الزر الأخضر: قيد العمل ← جاهز، ثم جاهز ← تسليم. التسليم مباشرة يبقى بجانبه
+  const kind = working ? 'ready' : 'main';
+  const main = rest > 0 ? `<button class="${kind}" onclick="askPay(${o.id})">${t(working ? 'deliver' : open ? 'deliver_collect' : 'collect')}</button>`
+    : open ? `<button class="${kind}" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
+  const quick = cancelled || !o.customer_phone ? '' : `<a class="quick${remind ? ' long-quick' : ''}" target="_blank" rel="noopener" aria-label="${t(remind ? 'remind' : 'whatsapp')}"${remind ? ` onclick="markReminded(${o.id})"` : ''} href="${esc(wa(o.customer_phone, text + linkTail(o)))}">💬${remind ? ' ' + t('remind') : ''}</a><a class="quick" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a>`;
   const actions = cancelled ? '' : paying === o.id
     ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
-    : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '');
+    : (working ? `<button class="main" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '') + main + quick;
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
-    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${whoIs(o)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
-    ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
+    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${whoIs(o)}</button> ${working && !searching ? '' : `<span class="tag state-${o.status}">${t('status_' + o.status)}</span>`}${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? `<small>${t('rest_short')}</small> ${money(rest)}` : t('paid_full')}</b></div>
+    <span class="what">${esc(o.items.map(x => lineName(x) + (+x.qty === 1 ? '' : ' ×' + x.qty)).join(LANG === 'ar' ? '، ' : ', '))}</span>
+    ${o.due_date && (late || !headed) ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
     ${remind ? `<span class="waiting">⏰ ${t('ready_since', { ago: daysAgo(waited) })}${o.reminded_at ? ' · ' + t('last_reminder', { ago: daysAgo(Math.max(0, Math.round((Date.parse(day()) - Date.parse(new Date(o.reminded_at).toLocaleDateString('en-CA'))) / 86400000))) }) : ''}</span>` : ''}
     ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
     ${visitView(o)}
     ${notesView(o)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
-    ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0, linkTail(o))}
     ${o.status === 'delivered' && o.customer_phone && shop.shops.review_url ? `<a class="review" target="_blank" rel="noopener" href="${esc(waCustomer(o.customer_phone, () => t('review_message', { shop: shop.shops.name, link: shop.shops.review_url })))}">⭐ ${t('review_ask')}</a>` : ''}
     <div class="details">
+      ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0, linkTail(o))}
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
       <div id="photos${o.id}" class="photos">${photosView(o)}</div>
