@@ -1,4 +1,4 @@
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -141,7 +141,11 @@ const waCustomer = (phone, write) => wa(phone, inArabic(write)); // رسالة �
 const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent(text);
 // رسالة عادية (SMS) لمن لا يستعمل واتساب. الصيغة ?& تعمل على آيفون وأندرويد
 const sms = (phone, text) => `sms:+${intl(phone)}?&body=${encodeURIComponent(text)}`;
-const contactRow = (phone, text) => `<div class="contacts"><a href="tel:+${intl(phone)}">📞 ${t('call')}</a><a class="notify" target="_blank" rel="noopener" href="${esc(wa(phone, text))}">💬 ${t('whatsapp')}</a><a class="sms" href="${esc(sms(phone, text))}">✉️ ${t('sms')}</a></div>`;
+// remind: رقم طلب جاهز ينتظر صاحبه. إرسال الرسالة يُسجَّل تذكيراً
+const contactRow = (phone, text, remind = 0) => {
+  const tap = remind ? ` onclick="markReminded(${remind})"` : '';
+  return `<div class="contacts"><a href="tel:+${intl(phone)}">📞 ${t('call')}</a><a class="notify"${tap} target="_blank" rel="noopener" href="${esc(wa(phone, text))}">💬 ${t(remind ? 'remind' : 'whatsapp')}</a><a class="sms"${tap} href="${esc(sms(phone, text))}">✉️ ${t('sms')}</a></div>`;
+};
 const itemLine = x => t('item_line', { name: lineName(x), qty: x.qty });
 // القطع التي تدخل المحل وتخرج منه (ملابس وسجاد). الطلبات القديمة لا تحفظ القسم، فنعرفه من اسم الصنف
 const PIECE_CATS = ['ملابس', CARPETS];
@@ -618,8 +622,11 @@ async function cleanPhotos() {
 
 /* ===== الطلبات ===== */
 // الملغاة تظهر لمن يملك صلاحية الإلغاء
-const filters = () => ['active', 'delivered', ...(can('cancelOrder') ? ['cancelled'] : [])];
+const filters = () => ['active', 'ready', 'delivered', ...(can('cancelOrder') ? ['cancelled'] : [])];
 const isOpen = o => o.status === 'received' || o.status === 'ready';
+// كم يوماً مضى على جهوزية الطلب
+const daysReady = o => o.status === 'ready' && o.ready_at ? Math.max(0, Math.round((Date.parse(day()) - Date.parse(new Date(o.ready_at).toLocaleDateString('en-CA'))) / 86400000)) : 0;
+const daysAgo = n => n === 0 ? t('due_today') : n === 1 ? t('ago_one') : n === 2 ? t('ago_two') : t(n > 10 ? 'ago_many' : 'ago_days', { n });
 const inFilter = o => filter === 'active' ? isOpen(o) : o.status === filter;
 // الرقم دون مفتاح الدولة ولا الصفر، فيطابق كل طرق كتابته
 function phoneCore(num) {
@@ -636,8 +643,8 @@ async function load() {
   $('list').textContent = t('loading');
   const base = () => db.from('orders').select('*, order_photos(id, path)').eq('shop_id', shop.shop_id);
   // النشطة: الأقرب موعداً (والمتأخر) أولاً. غيرها: الأحدث أولاً
-  const top = q => (!term && filter === 'active' ? q.order('due_date', { ascending: true, nullsFirst: false }) : q)
-    .order('id', { ascending: false }).limit(!term && filter === 'active' ? 200 : 100);
+  const top = q => (!term && filter === 'active' ? q.order('due_date', { ascending: true, nullsFirst: false }) : !term && filter === 'ready' ? q.order('ready_at', { ascending: true, nullsFirst: true }) : q)
+    .order('id', { ascending: false }).limit(!term && (filter === 'active' || filter === 'ready') ? 200 : 100);
   const num = digits(term);
   let query = base(), exact = null; // exact: الطلب المطابق رقمه، يظهر أولاً
   if (!term) query = filter === 'active' ? query.in('status', ['received', 'ready']) : query.eq('status', filter);
@@ -662,8 +669,10 @@ function list() {
   $('filters').style.gridTemplateColumns = `repeat(${filters().length},1fr)`;
   $('filters').innerHTML = filters().map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('filter_' + k)}</button>`).join('');
   $('filters').hidden = !!searching;
-  $('list').innerHTML = orders.filter(o => searching || inFilter(o)).map(card).join('')
-    || t(searching ? 'no_results' : 'no_orders');
+  const waiting = !searching && filter === 'ready' ? orders.filter(inFilter) : [];
+  $('list').innerHTML = (waiting.length ? `<p class="hint">${t('ready_summary', { count: waiting.length, amount: money(sum(waiting.map(o => o.total - o.paid))) })}</p>` : '')
+    + orders.filter(o => searching || inFilter(o)).map(card).join('')
+    || t(searching ? 'no_results' : filter === 'ready' ? 'no_ready' : 'no_orders');
   orders.filter(o => opened.has(o.id)).forEach(loadPhotos);
 }
 // البطاقة مختصرة، والتفاصيل تظهر باللمس. لا نعيد رسم القائمة حتى لا تضيع اختيارات البطاقة
@@ -815,9 +824,11 @@ function historyView(o) {
 function card(o) {
   const cancelled = o.status === 'cancelled';
   const rest = cancelled ? 0 : round(o.total - o.paid);
-  const open = isOpen(o), late = open && o.due_date && o.due_date < day();
+  const open = isOpen(o), late = o.status === 'received' && o.due_date && o.due_date < day(); // الجاهز ينتظر صاحبه، فليس متأخراً
   const messageKey = { received: 'progress_message', ready: 'ready_message' }[o.status] || 'delivered_message';
-  const text = inArabic(() => message(messageKey, { shop: shop.shops.name, id: o.number }) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : ''));
+  // جاهز منذ يوم أو أكثر: تتحول الرسالة إلى تذكير
+  const waited = daysReady(o), remind = waited > 0;
+  const text = inArabic(() => (remind ? t('remind_message', { name: o.customer_name, shop: shop.shops.name, id: o.number, ago: daysAgo(waited) }) : message(messageKey, { shop: shop.shops.name, id: o.number })) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : ''));
   const main = rest > 0 ? `<button class="main" onclick="askPay(${o.id})">${t(open ? 'deliver_collect' : 'collect')}</button>`
     : open ? `<button class="main" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
   const actions = cancelled ? '' : paying === o.id
@@ -826,10 +837,11 @@ function card(o) {
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
     <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} <bdi>${esc(customerName(o.customer_name))}</bdi></button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
+    ${remind ? `<span class="waiting">⏰ ${t('ready_since', { ago: daysAgo(waited) })}${o.reminded_at ? ' · ' + t('last_reminder', { ago: daysAgo(Math.max(0, Math.round((Date.parse(day()) - Date.parse(new Date(o.reminded_at).toLocaleDateString('en-CA'))) / 86400000))) }) : ''}</span>` : ''}
     ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
     ${notesView(o)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
-    ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text)}
+    ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0)}
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
@@ -846,6 +858,13 @@ function card(o) {
       ${historyView(o)}
       ${cancelBox(o)}
     </div></div>`;
+}
+async function markReminded(id) {
+  const o = orders.find(x => x.id === id), at = new Date().toISOString();
+  const { error } = await db.from('orders').update({ reminded_at: at }).eq('id', id);
+  if (error || !o) return;
+  o.reminded_at = at;
+  setTimeout(list, 500); // بعد أن يفتح الهاتف واتساب
 }
 // حذف بيانات الزبون عند طلبه: كل طلباته في المحل، والمبالغ تبقى للحسابات
 async function eraseCustomer(id, btn) {

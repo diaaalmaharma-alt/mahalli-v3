@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '34';
+const STRINGS_VERSION = '35';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -460,6 +460,17 @@ const STRINGS = {
     push_tested: "أرسلنا إشعار تجربة. يصلك خلال ثوانٍ ✅",
     push_test_failed: "تم التشغيل، لكن إشعار التجربة لم يُرسل. جرّب بعد قليل.",
     push_failed: "لم تعمل الإشعارات: {reason}",
+    filter_ready: "جاهز",
+    remind: "ذكّره",
+    ago_one: "أمس",
+    ago_two: "قبل يومين",
+    ago_days: "قبل {n} أيام",
+    ago_many: "قبل {n} يوماً",
+    ready_since: "جهز {ago}",
+    last_reminder: "آخر تذكير: {ago}",
+    ready_summary: "طلبات جاهزة تنتظر أصحابها: {count} · المتبقي عليها: {amount}",
+    no_ready: "لا توجد طلبات جاهزة تنتظر أصحابها.",
+    remind_message: "مرحباً {name}، نذكّركم بأن طلبكم رقم {id} في {shop} جهز {ago} وهو بانتظاركم.",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -909,6 +920,17 @@ const STRINGS = {
     push_tested: "A test notification was sent. It arrives in a few seconds ✅",
     push_test_failed: "Turned on, but the test notification was not sent. Try again shortly.",
     push_failed: "Could not turn on notifications: {reason}",
+    filter_ready: "Ready",
+    remind: "Remind",
+    ago_one: "yesterday",
+    ago_two: "2 days ago",
+    ago_days: "{n} days ago",
+    ago_many: "{n} days ago",
+    ready_since: "Ready {ago}",
+    last_reminder: "Last reminder: {ago}",
+    ready_summary: "Ready orders waiting for pickup: {count} · Unpaid: {amount}",
+    no_ready: "No ready orders are waiting for pickup.",
+    remind_message: "Hello {name}, a reminder: your order {id} at {shop} was ready {ago} and is waiting for you.",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",
