@@ -1,4 +1,4 @@
-:root{--v:"55"}
+:root{--v:"56"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -243,8 +243,6 @@ button.step-go{background:#fff;color:#0f172a;border:1px solid #99f6e4;text-align
 #items .item.on{border:2px solid #059669;background:#ecfdf5;padding:7px}
 #items .qty{align-items:center}#items .qty b{min-width:34px;font-size:18px}
 #items .item i{font-size:26px}#items .item i svg{height:28px}
-.more-toggle{justify-self:start;padding:8px 2px}
-#more #moretags{margin-bottom:2px}
 @media (max-width:340px){.nav button{font-size:11px;padding-inline:2px}.bar #total{font-size:20px}}
 /* ===== صفحة الطلبات مختصرة ===== */
 .order .what{color:#475569;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.order.open .what{display:none}
@@ -254,3 +252,10 @@ button.step-go{background:#fff;color:#0f172a;border:1px solid #99f6e4;text-align
 .day.bad{color:#b91c1c}#filters small{opacity:.8;font-weight:700}
 .order.open .actions a.quick:not(.long-quick){display:none}
 .panel.big .after{color:#fff;font-weight:700}
+.perms-toggle{justify-self:start;text-align:start;padding:6px 0;font-size:14px}
+.perms{display:grid;gap:10px;background:#f0fdfa;border-radius:12px;padding:12px}.perms>small{color:#475569}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}.switch span{display:grid}.switch small{color:#475569;font-weight:400}
+.switch input{appearance:none;-webkit-appearance:none;flex:0 0 50px;width:50px;height:30px;min-height:0;padding:0;border:0;border-radius:15px;background:#94a3b8;position:relative;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked{background:#059669}.switch input:checked::after{transform:translateX(20px)}html[dir=rtl] .switch input:checked::after{transform:translateX(-20px)}.switch input:focus-visible{outline:3px solid #f0b440;outline-offset:2px}
+.perms small{text-align:start}

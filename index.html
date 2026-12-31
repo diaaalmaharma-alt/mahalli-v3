@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="55">
+<meta name="app-version" content="56">
 <meta name="theme-color" content="#0e7490">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/foam-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=55" rel="stylesheet">
+<link href="css/style.css?v=56" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -90,14 +90,14 @@
       <div id="items"></div>
       <div id="tags" class="chips" role="group"></div>
       <div id="visitbox" class="panel form" hidden><label><span data-t="address"></span><input id="address" maxlength="500" data-ph="address_hint" autocomplete="off"></label><label><span data-t="visit_time"></span><select id="visittime"></select></label></div>
+      <input id="note" maxlength="300" data-ph="note_input">
       <div id="newphotos" class="photos"></div>
-      <button id="moretoggle" type="button" class="link more-toggle" aria-expanded="false" aria-controls="more" onclick="toggleMore()"></button>
-      <div id="more" class="panel form" hidden><div id="moretags" class="chips" role="group"></div><input id="note" maxlength="300" data-ph="note_input"><label><span data-t="discount_input"></span><input id="disc" type="number" min="0" step="0.25" inputmode="decimal"></label></div>
     </div>
     <div class="col-side">
       <div id="bill" hidden><div id="lines"></div></div>
       <div class="fields">
         <label class="full"><span data-t="due_date"></span><select id="due"></select></label>
+        <label class="full"><span data-t="discount_input"></span><input id="disc" type="number" min="0" step="0.25" inputmode="decimal"></label>
         <div class="full"><div id="paymode" class="tabs three" role="group" data-al="payment"></div></div>
         <label id="paidbox" hidden><span data-t="paid_input"></span><input id="paid" type="number" min="0" step="0.25" inputmode="decimal"></label>
         <label id="methodbox" hidden><span data-t="pay_method"></span><select id="method"><option value="cash" data-t="cash"></option><option value="cliq" data-t="cliq"></option></select></label>
@@ -127,7 +127,7 @@
 <button id="update" type="button" data-t="update_ready" hidden></button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=55"></script>
-<script src="js/app.js?v=55"></script>
+<script src="js/strings.js?v=56"></script>
+<script src="js/app.js?v=56"></script>
 </body>
 </html>

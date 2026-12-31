@@ -1,4 +1,4 @@
-const APP_VERSION = '55';
+const APP_VERSION = '56';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -24,11 +24,14 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff', 'shopSettings', 'ownSettings', 'readNotes', 'useMembers'],
+  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff', 'shopSettings', 'ownSettings', 'readNotes', 'useMembers', 'manageMembers', 'voidExpense'],
   staff: ['createOrder', 'viewOrders', 'editOrder', 'ownSettings', 'readNotes', 'useMembers']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
-const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
+// ما يسمح به المالك لموظف بعينه من شاشة الموظفين
+const STAFF_PERMS = { prices: ['editPrices'], finance: ['viewFinance', 'recordMoney'], cancel: ['cancelOrder'] };
+const allowed = action => ROLE_PERMISSIONS[shop.role].includes(action) || (shop.perms || []).some(p => STAFF_PERMS[p]?.includes(action));
+const can = action => !!shop && allowed(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
 const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'ownSettings', notes: 'readNotes', members: 'useMembers' };
 
 /* ===== الاشتراك: سعر واحد بكل المزايا. مدة الاشتراك في قاعدة البيانات ===== */
@@ -86,7 +89,7 @@ function acceptRequest(id) {
   if (bill().items.length && !confirm(t('request_replace'))) return;
   fromRequest = q; qty = {}; carpets = {}; newTags = new Set(q.address ? ['delivery'] : []);
   if (sectionsOf(catalog).includes(q.section)) cat = q.section;
-  ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = ''); payMode = 'none'; moreOpen = false;
+  ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = ''); payMode = 'none';
   $('cname').value = q.name; $('cphone').value = localPhone(intl(q.phone)); $('address').value = q.address; $('note').value = q.note;
   drawTags(); view('new'); clearCustomer(); draw();
   if (q.wanted && q.wanted >= day()) { dueChanged = true; setDue(q.wanted); }
@@ -414,7 +417,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, last_order_number, review_url, facebook, instagram, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, perms, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, last_order_number, review_url, facebook, instagram, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) {
     if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
@@ -611,21 +614,12 @@ function addCustom() {
   say(''); addCarpet(l, w);
 }
 // الدفع عند التسجيل: لم يدفع، أو دفع كامل المبلغ، أو عربون يُكتب
-let payMode = 'none', moreOpen = false;
+let payMode = 'none';
 function setPayMode(mode) { payMode = mode; if (mode !== 'part') $('paid').value = ''; drawPay(); totals(); if (mode === 'part') $('paid').focus(); }
 function drawPay() {
   $('paymode').innerHTML = ['none', 'full', 'part'].map(k => `<button type="button" class="${k === payMode ? 'on' : ''}" aria-pressed="${k === payMode}" onclick="setPayMode('${k}')">${t('paymode_' + k)}</button>`).join('');
   $('paidbox').hidden = payMode !== 'part'; $('methodbox').hidden = payMode === 'none';
   $('methodbox').className = payMode === 'full' ? 'full' : '';
-}
-// تفاصيل قليلة الاستعمال: مطوية، وتبقى مفتوحة ما دام فيها شيء مكتوب
-const moreUsed = () => !!$('note').value || (!gift && !!$('disc').value) || MORE_TAGS.some(k => newTags.has(k));
-function toggleMore() { moreOpen = $('more').hidden; drawMore(true); }
-function drawMore(asked) {
-  const open = moreOpen || (!asked && moreUsed());
-  if (!asked && open) moreOpen = true;
-  $('more').hidden = !open; $('moretoggle').setAttribute('aria-expanded', open);
-  $('moretoggle').textContent = t(open ? 'more_hide' : 'more_show');
 }
 function bill() {
   const items = catalog.items.flatMap((x, i) => servicesOf(x).map(k => ({ ...itemLineOf(x, k), qty: qty[qtyKey(i, k)] || 0 }))).filter(x => x.qty > 0)
@@ -808,7 +802,7 @@ $('save').onclick = async () => {
       $('label').hidden = !$('label').innerHTML;
       gift = null; clearPoints(); finishRequest(phone);
       shop.shops.last_order_number = data.number;
-      qty = {}; carpets = {}; newTags.clear(); payMode = 'none'; moreOpen = false; ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = ''); drawTags();
+      qty = {}; carpets = {}; newTags.clear(); payMode = 'none'; ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = ''); drawTags();
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
       if (queue.length) say(t('uploading'));
@@ -898,13 +892,12 @@ function pickCar(i) {
 /* ===== ملاحظات الطلب ===== */
 // تُحفظ الرموز في قاعدة البيانات، والتسمية من ملف النصوص
 const TAGS = ['urgent', 'delivery', 'packing', 'stain'];
-const MORE_TAGS = ['packing', 'stain'], MAIN_TAGS = ['urgent', 'delivery'];
-const tagButtons = (chosen, action, keys = TAGS) => keys.map(k => `<button type="button" class="chip${chosen.has(k) ? ' on' : ''}" aria-pressed="${chosen.has(k)}" onclick="${action}('${k}')">${t('tag_' + k)}</button>`).join('');
+const tagButtons = (chosen, action) => TAGS.map(k => `<button type="button" class="chip${chosen.has(k) ? ' on' : ''}" aria-pressed="${chosen.has(k)}" onclick="${action}('${k}')">${t('tag_' + k)}</button>`).join('');
 const flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
 let newTags = new Set(), editing = null; // editing: الطلب المفتوح لتعديل ملاحظاته
 function drawTags() {
-  $('tags').innerHTML = tagButtons(newTags, 'toggleNewTag', MAIN_TAGS); $('moretags').innerHTML = tagButtons(newTags, 'toggleNewTag', MORE_TAGS);
-  drawMore(); drawPay();
+  $('tags').innerHTML = tagButtons(newTags, 'toggleNewTag');
+  drawPay();
   $('visitbox').hidden = !newTags.has('delivery');
   $('visittime').innerHTML = timeOptions($('visittime').value);
 }
@@ -1171,7 +1164,7 @@ function fixSum() {
   const option = (value, key) => `<option value="${value}"${fixing.refund === value ? ' selected' : ''}>${t(key)}</option>`;
   return `<div class="sum"><span>${t('new_total')}</span><b>${money(total)}</b></div>`
     + (+o.paid > 0 && back <= 0 ? `<div class="sum"><span>${t('remaining')}</span><b>${money(-back || 0)}</b></div>` : '')
-    + (back <= 0 ? '' : can('cancelOrder')
+    + (back <= 0 ? '' : shop.role === 'owner'
       ? `<label class="bad">${t('refund_diff', { amount: money(back) })}<select onchange="fixing.refund=this.value">${option('', 'refund_choose')}${option('cash', 'cash')}${option('cliq', 'cliq')}</select></label>`
       : `<p class="bad">${t('err_below_paid')}</p>`);
 }
@@ -1229,7 +1222,7 @@ async function saveEdit(btn) {
   if (phone && phone !== o.customer_phone && !validPhone(phone)) return say(t('need_phone'));
   if (!lines.length) return say(t('need_items'));
   const below = fixTotal() < +o.paid;
-  if (below && !can('cancelOrder')) return say(t('err_below_paid'));
+  if (below && shop.role !== 'owner') return say(t('err_below_paid'));
   if (below && !f.refund) return say(t('need_refund_method'));
   btn.disabled = true;
   try {
@@ -1606,7 +1599,7 @@ function revenueWindow() {
 }
 function expensesWindow() {
   const rows = finExpenses.map(x => `<div class="entry${x.voided_at ? ' voided' : ''}"><div class="sum"><b>${t('exp_' + x.category)}</b><b>${money(+x.amount)}</b></div>
-    <div class="sum"><small>${dmy(x.spent_on)} · ${t(x.method)}${x.note ? ' · ' + esc(x.note) : ''}</small>${x.voided_at || finForm || !can('cancelOrder') ? '' : `<button class="link" onclick="openForm('void',${x.id})">${t('void_expense')}</button>`}</div>
+    <div class="sum"><small>${dmy(x.spent_on)} · ${t(x.method)}${x.note ? ' · ' + esc(x.note) : ''}</small>${x.voided_at || finForm || !can('voidExpense') ? '' : `<button class="link" onclick="openForm('void',${x.id})">${t('void_expense')}</button>`}</div>
     ${x.voided_at ? `<small class="bad">${esc(t('voided', { reason: x.void_reason }))}</small>` : ''}${finForm?.type === 'void' && finForm.id === x.id ? voidForm() : ''}</div>`).join('');
   return `<div class="panel big"><span>${t('win_expenses')}</span><b>${money(expensesTotal())}</b></div>`
     + (!can('recordMoney') ? '' : finForm?.type === 'expense' ? moneyForm() : `<button onclick="openForm('expense')">${t('new_expense')}</button>`)
@@ -1917,7 +1910,7 @@ function memberCard(m) {
     ${!open ? '' : `<div class="stack"><span>${t('member_terms', { price: money(+m.price), washes: m.washes === null ? t('no_limit') : t('washes_n', { n: m.washes }), period: t('period_' + m.months) })}</span>
       <span>${t('last_washes')} ${m.visits.length ? m.visits.slice(0, 10).map(at => shortDate(dateIn(at))).join(LANG === 'ar' ? '، ' : ', ') : '—'}</span>
       ${live && m.remaining !== 0 ? `<button class="alt" onclick="memberPay={id:${m.id},kind:'renew'};drawMemberRows()">🔄 ${t('renew_early')}</button>` : ''}
-      ${can('cancelOrder') ? `<div class="pay"><button class="alt" onclick="openMemberForm(${m.id})">${t('edit')}</button>${m.stopped ? '' : `<button class="alt danger" onclick="stopMember(${m.id})">${t('stop_member')}</button>`}</div>` : ''}</div>`}</div>`;
+      ${can('manageMembers') ? `<div class="pay"><button class="alt" onclick="openMemberForm(${m.id})">${t('edit')}</button>${m.stopped ? '' : `<button class="alt danger" onclick="stopMember(${m.id})">${t('stop_member')}</button>`}</div>` : ''}</div>`}</div>`;
 }
 const memberById = id => memberList.find(m => m.id === id);
 async function memberAct(fn, args, done) {
@@ -1987,8 +1980,28 @@ async function staffList() {
   const { data, error } = await db.rpc('list_staff');
   if (error) { $('staff').textContent = ''; return fail('fail_staff', error); }
   staff = data;
+  drawStaff();
+}
+function drawStaff() {
   $('attlink').innerHTML = shop.shops.attendance ? menuButton('🕘', t('log_title'), t('log_note'), "openLog('stafflog')") : menuButton('🕘', t('attend_title'), t('attend_offer'), "openSettings('attend')");
-  $('staff').innerHTML = staff.map((m, i) => `<div class="panel"><div class="sum"><b>${esc(m.name || loginName(m.email))}</b>${m.name ? `<small dir="ltr">${esc(loginName(m.email))}</small>` : ''}</div><div class="pay">${isPhoneLogin(m.email) ? `<button class="alt" onclick="resetStaff(${i},this)">${t('new_pass_button')}</button>` : ''}<button class="alt danger" onclick="removeStaff(${i})">${t('remove')}</button></div><p id="staffpass${i}" class="bubble" hidden></p></div>`).join('') || t('no_staff');
+  $('staff').innerHTML = staff.map((m, i) => `<div class="panel"><div class="sum"><b>${esc(m.name || loginName(m.email))}</b>${m.name ? `<small dir="ltr">${esc(loginName(m.email))}</small>` : ''}</div>${permsBox(m, i)}<div class="pay">${isPhoneLogin(m.email) ? `<button class="alt" onclick="resetStaff(${i},this)">${t('new_pass_button')}</button>` : ''}<button class="alt danger" onclick="removeStaff(${i})">${t('remove')}</button></div><p id="staffpass${i}" class="bubble" hidden></p></div>`).join('') || t('no_staff');
+}
+// صلاحيات كل موظف: مطوية، ويظهر المسموح باختصار
+let permsOpen = null;
+function permsBox(m, i) {
+  const open = permsOpen === m.user_id, given = Object.keys(STAFF_PERMS).filter(k => m.perms?.includes(k));
+  return `<button type="button" class="link perms-toggle" aria-expanded="${open}" onclick="permsOpen=${open ? 'null' : `staff[${i}].user_id`};drawStaff()">🔐 ${t('perms_title')}: ${given.length ? given.map(k => t('perm_short_' + k)).join(LANG === 'ar' ? '، ' : ', ') : t('perms_basic')}</button>`
+    + (!open ? '' : `<div class="perms">${Object.keys(STAFF_PERMS).map(k => `<label class="switch"><span><b>${t('perm_' + k)}</b><small>${t('perm_note_' + k)}</small></span><input type="checkbox" role="switch" ${given.includes(k) ? 'checked' : ''} onchange="setPerm(${i},'${k}',this)"></label>`).join('')}<small>${t('perms_hint')}</small></div>`);
+}
+async function setPerm(i, k, box) {
+  const m = staff[i], now = new Set(m.perms || []);
+  box.checked ? now.add(k) : now.delete(k);
+  say(''); document.querySelectorAll('.perms input').forEach(x => x.disabled = true);
+  try {
+    const { error } = await db.rpc('set_staff_perms', { staff_id: m.user_id, new_perms: [...now] });
+    if (error) { drawStaff(); return fail('fail_save_change', error); }
+    m.perms = [...now]; drawStaff(); say(t('settings_saved'));
+  } catch (e) { drawStaff(); say(t('offline')); }
 }
 async function removeStaff(i) {
   say('');
