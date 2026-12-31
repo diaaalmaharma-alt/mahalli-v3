@@ -1,4 +1,4 @@
-const APP_VERSION = '45';
+const APP_VERSION = '46';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -13,6 +13,11 @@ const APP_VERSION = '45';
 })();
 
 // لازم نقرأ الرابط قبل أن تمسح مكتبة Supabase محتواه
+const refCode = {
+  // رمز المحل الذي دعاه: يبقى على الهاتف حتى يكتمل التسجيل
+  get: () => { try { return localStorage.getItem('ref') || ''; } catch (e) { return ''; } },
+  set: v => { try { v ? localStorage.setItem('ref', v) : localStorage.removeItem('ref'); } catch (e) { /* اختياري */ } }
+};
 const startHash = location.hash, appUrl = location.origin + location.pathname;
 let recovering = startHash.includes('type=recovery');
 const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M');
@@ -45,6 +50,7 @@ function subscribePage() {
   const step = (n, html) => `<div class="step"><i>${n}</i><div>${html}</div></div>`;
   return `<div class="panel big"><span>${t('month_price')}</span><b>${priceText()}</b><small>${t('launch_price')}</small></div>
     <p class="hint">${daysText()}</p>
+    ${referral?.gift ? `<p class="gift-note">${t('ref_waiting')}</p>` : ''}
     <div class="panel"><b>${t('how_subscribe')}</b>
       ${step(1, contact.cliq ? `${t('step_pay', { price: priceText() })}<div class="sum copy"><b id="cliqname" dir="ltr">${esc(contact.cliq)}</b><button class="alt" onclick="copyCliq()">${t('copy')}</button></div>` : t('step_ask'))}
       ${step(2, t('step_photo'))}
@@ -55,6 +61,51 @@ function subscribePage() {
 async function copyCliq() {
   try { await navigator.clipboard.writeText(contact.cliq); say(t('copied')); }
   catch (e) { getSelection().selectAllChildren($('cliqname')); } // نحدد الاسم لينسخه المستخدم بنفسه
+}
+
+/* ===== ادعُ محلاً: شهر هدية للطرفين عند أول دفعة. الحساب كله في قاعدة البيانات ===== */
+let referral = null;
+const referralLink = () => `${appUrl}about/#ref=${referral.code}`;
+async function claimReferral() {
+  const code = refCode.get();
+  if (!code || shop.role !== 'owner') return;
+  try {
+    const { error } = await db.rpc('use_referral', { code });
+    if (error && !/referral_/.test(error.message)) return; // عطل مؤقت: نحاول عند الفتح القادم
+    refCode.set(''); if (!error) say(t('ref_added'));
+  } catch (e) { /* نحاول عند الفتح القادم */ }
+}
+async function loadReferral() {
+  const page = settingsPage;
+  try {
+    const { data, error } = await db.rpc('my_referral');
+    if (error) return fail('error', error);
+    referral = data; if (currentView === 'settings' && settingsPage === page) settings();
+  } catch (e) { say(t('offline')); }
+}
+function invitePage() {
+  if (!referral) return `<p class="hint">${t('loading')}</p>`;
+  const text = inArabic(() => t('ref_message', { link: referralLink() }));
+  return `<div class="panel big"><span>${t('ref_big_top')}</span><b>🎁 ${t('ref_big')}</b><small>${t('ref_big_note')}</small></div>
+    <a class="wa" target="_blank" rel="noopener" href="${esc('https://wa.me/?text=' + encodeURIComponent(text))}">${t('ref_send')}</a>
+    <button class="alt" onclick="copyReferral()">${t('ref_copy')}</button>
+    <div class="panel">${finRow(t('ref_code'), `<bdi dir="ltr">${referral.code}</bdi>`)}${finRow(t('ref_joined'), String(referral.joined))}${finRow(t('ref_earned'), String(referral.paid))}</div>
+    <p class="hint">${t('ref_rule')}</p>
+    ${referral.can_enter ? `<div class="panel form"><label>${t('ref_have_code')}<input id="refinput" dir="ltr" maxlength="6" autocomplete="off" autocapitalize="characters"></label><button class="alt" onclick="enterReferral(this)">${t('ref_add')}</button></div>` : ''}`;
+}
+async function copyReferral() {
+  try { await navigator.clipboard.writeText(referralLink()); say(t('copied')); } catch (e) { prompt(t('ref_copy'), referralLink()); }
+}
+async function enterReferral(btn) {
+  const code = $('refinput').value.trim();
+  say('');
+  if (!code) return say(t('need_code'));
+  btn.disabled = true;
+  try {
+    const { error } = await db.rpc('use_referral', { code });
+    if (error) { btn.disabled = false; return fail('error', error); }
+    await loadReferral(); say(t('ref_added'));
+  } catch (e) { btn.disabled = false; say(t('offline')); }
 }
 
 /* ===== البيانات الافتراضية ===== */
@@ -259,7 +310,7 @@ async function refresh() {
   show('home');
   applyPermissions();
   cleanPhotos();
-  loadNotes(); checkPush(); loadClock(); loadMembers();
+  loadNotes(); checkPush(); loadClock(); loadMembers(); claimReferral();
   if (noteInLink) { const number = noteInLink[1]; noteInLink = null; history.replaceState(null, '', location.pathname); openFromNote(number); }
   if (can('manageStaff')) db.rpc('list_staff').then(res => { staffNames = Object.fromEntries((res?.data || []).filter(m => m.name).map(m => [m.email, m.name])); });
 }
@@ -324,6 +375,7 @@ function drawAuth() {
   $('asowner').className = owner ? 'on' : ''; $('asstaff').className = owner ? '' : 'on';
   $('sushopbox').hidden = $('suhint').hidden = !owner; $('sucodebox').hidden = owner;
   $('signup').textContent = t(owner ? 'start_trial' : 'join_shop');
+  $('refnote').hidden = !owner || !refCode.get();
 }
 function authView(signup) { say(''); $('loginview').hidden = signup; $('signupview').hidden = !signup; $('forgotbox').hidden = true; scrollTo(0, 0); }
 $('gosignup').onclick = () => authView(true);
@@ -1422,7 +1474,7 @@ const fromLabels = text => MESSAGE_VARS.receipt.reduce((s, k) => s.replaceAll(`[
 const originalText = kind => STRINGS.ar[kind === 'ready' ? 'ready_message' : kind];
 let settingsPage = null; // null: قائمة الأزرار
 const menuButton = (icon, title, note, action) => `<button type="button" class="menu" onclick="${action}"><i aria-hidden="true">${icon}</i><span>${title}${note ? `<small>${note}</small>` : ''}</span></button>`;
-function openSettings(page) { if (currentView !== 'settings') view('settings'); settingsPage = page; say(''); settings(); scrollTo(0, 0); }
+function openSettings(page) { if (currentView !== 'settings') view('settings'); settingsPage = page; say(''); settings(); scrollTo(0, 0); if (page === 'invite' || page === 'sub') loadReferral(); }
 function settings() {
   const s = shop.shops, owner = can('shopSettings');
   if (!owner && settingsPage !== 'password' && settingsPage !== 'mylog') settingsPage = null;
@@ -1438,12 +1490,12 @@ function settings() {
       <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
       <button onclick="saveSettings(this)">${t('save')}</button>`,
-    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
+    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, invite: invitePage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
     password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
       <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
       <button onclick="savePassword(this)">${t('save')}</button>`
   };
-  const titles = { fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
+  const titles = { invite: 'ref_title', fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
     : `<h2>${t('nav_settings')}</h2>` + (owner ? menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
       + menuButton('🧺', t('sections_title'), sectionsOf(catalog).map(catName).join(LANG === 'ar' ? '، ' : ', '), "picks=null;openSettings('sections')")
@@ -1451,7 +1503,8 @@ function settings() {
       + menuButton('🧾', t('msg_receipt'), t('msg_receipt_note'), "openSettings('receipt')")
       + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
       + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
-      + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')") : s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : '')
+      + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')")
+      + menuButton('🎁', t('ref_title'), t('ref_note_menu'), "openSettings('invite')") : s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : '')
       + menuButton('🔑', t('change_password'), '', "openSettings('password')");
   if (settingsPage === 'receipt' || settingsPage === 'ready') previewMessage(settingsPage);
   if (settingsPage === 'mylog') openLog('mylog');
@@ -1531,6 +1584,8 @@ function drawNotes() {
     + pushRow()
     + (notes.rows.map(n => n.move
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="view('staff');openLog('stafflog')"><i aria-hidden="true">${n.move === 'in' ? '🟢' : '⚪'}</i><span><b>${t(n.move === 'in' ? 'note_in' : 'note_out', { name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b></span><small>${when(n.at)}</small></button>`
+      : n.gift
+      ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openSettings('invite')"><i aria-hidden="true">🎁</i><span><b>${t('note_gift')}</b>${n.gift === 'inviter' ? t('note_gift_inviter', { shop: esc(n.title) }) : t('note_gift_invited')}</span><small>${when(n.at)}</small></button>`
       : n.days !== null && n.days !== undefined
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openSettings('sub')"><i aria-hidden="true">⏳</i><span>${n.days === 0 ? t('days_last') : n.days === 1 ? t('note_tomorrow') : t('note_days', { days: n.days })}</span><small>${when(n.at)}</small></button>`
       : n.number
@@ -1942,10 +1997,10 @@ function adminShopPage(x) {
   return `<div class="panel"><div class="sum"><b>${t('subscription')}</b><em class="${shopKind(x)}">${shopStatus(x)}</em></div>
       ${x.active_until && !forever ? finRow(t('ends_on'), dmy(x.active_until)) : ''}
       ${forever ? '' : `<span>${t('extend_label')}</span><div class="tabs three">${[1, 3, 12].map(m => `<button type="button" class="${form?.months === m ? 'on' : ''}" onclick="adminForm={months:${m}};drawAdmin()">${t('period_' + m)}</button>`).join('')}</div>`}
-      ${form?.months ? `<div class="fix-box"><label>${t('income_amount')}<input id="amount" type="number" min="0" step="0.5" value="${MONTH_PRICE * form.months}"></label><small>${t('income_hint')}</small>
+      ${form?.months ? `<div class="fix-box"><label>${t('income_amount')}<input id="amount" type="number" min="0" step="0.5" value="${MONTH_PRICE * form.months}"></label><small>${t('income_hint')}</small>${x.invited_by && !x.gift_given ? `<small class="gift-note">${t('admin_gift', { shop: esc(x.invited_by) })}</small>` : ''}
         <button onclick="adminExtend(this)">${t('extend_confirm', { period: t('period_' + form.months) })}</button></div>` : ''}</div>
     <div class="panel">${finRow(t('owner_name'), esc(x.owner_name || t('no_name')))}${x.phone ? finRow(t('phone_label'), `<bdi dir="ltr">${esc(localPhone(x.phone))}</bdi>`) : ''}
-      ${finRow(t('login_account'), `<bdi dir="ltr" class="long">${esc(loginName(x.owner_email))}</bdi>`)}${finRow(t('joined_on'), dmy(x.created))}${finRow(t('staff_count'), String(x.staff_count))}${finRow(t('orders_count'), String(x.order_count))}${x.last_order ? finRow(t('last_order'), dmy(x.last_order)) : ''}
+      ${finRow(t('login_account'), `<bdi dir="ltr" class="long">${esc(loginName(x.owner_email))}</bdi>`)}${finRow(t('joined_on'), dmy(x.created))}${x.invited_by ? finRow(t('invited_by'), esc(x.invited_by) + (x.gift_given ? ' 🎁' : '')) : ''}${+x.invited_count ? finRow(t('invited_count'), String(x.invited_count)) : ''}${finRow(t('staff_count'), String(x.staff_count))}${finRow(t('orders_count'), String(x.order_count))}${x.last_order ? finRow(t('last_order'), dmy(x.last_order)) : ''}
       ${x.phone ? contactRow(x.phone, inArabic(() => t(note, { name: x.owner_name, shop: x.name, date: x.active_until ? dmy(x.active_until) : '' }))) : ''}</div>
     ${x.mine ? `<p class="hint">${t('my_shop')}</p>` : `<div class="panel">
       ${isPhoneLogin(x.owner_email) ? `<button class="alt" onclick="resetFor('${x.owner_id}',shopList.find(s=>s.shop_id===adminShop).name,'ownerpass',this)">${t('new_pass_button')}</button><p id="ownerpass" class="bubble" hidden></p>` : ''}
@@ -2064,6 +2119,9 @@ db.auth.onAuthStateChange(event => {
   if (event === 'SIGNED_OUT') location.reload();
   if (event === 'PASSWORD_RECOVERY') { recovering = true; show('recover'); }
 });
-if (startHash === '#signup') { authView(true); history.replaceState(null, '', location.pathname); } // رابط صفحة التعريف
+if (/^#signup(=|$)/.test(startHash)) {
+  const code = startHash.match(/^#signup=([A-Z0-9]{6})$/i);
+  if (code) { refCode.set(code[1].toUpperCase()); drawAuth(); }
+  authView(true); history.replaceState(null, '', location.pathname); } // رابط صفحة التعريف
 if (startHash.includes('error_code=')) say(t('link_expired'));
 refresh();

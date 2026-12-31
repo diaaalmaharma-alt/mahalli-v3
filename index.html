@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="45">
+<meta name="app-version" content="46">
 <meta name="theme-color" content="#0e7490">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/foam-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=45" rel="stylesheet">
+<link href="css/style.css?v=46" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -30,6 +30,7 @@
   </div>
   <div id="signupview" class="stack" hidden>
     <div class="win-head"><button id="gologin" class="back" type="button" data-al="back"></button><h2 data-t="new_subscriber"></h2></div>
+    <p id="refnote" class="gift-note" data-t="ref_note" hidden></p>
     <div class="tabs two"><button id="asowner" type="button"><i aria-hidden="true">🏪</i><span data-t="as_owner"></span></button><button id="asstaff" type="button"><i aria-hidden="true">👤</i><span data-t="as_staff"></span></button></div>
     <label id="sushopbox"><span data-t="shop_name"></span><input id="sushop" data-ph="shop_name_example" maxlength="60"></label>
     <label id="sucodebox"><span data-t="invite_code"></span><input id="sucode" maxlength="8" dir="ltr" autocomplete="off" autocapitalize="characters"><small class="hint" data-t="invite_hint"></small></label>
@@ -123,7 +124,7 @@
 <button id="update" type="button" data-t="update_ready" hidden></button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=45"></script>
-<script src="js/app.js?v=45"></script>
+<script src="js/strings.js?v=46"></script>
+<script src="js/app.js?v=46"></script>
 </body>
 </html>

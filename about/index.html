@@ -68,9 +68,11 @@ footer{text-align:center;color:var(--soft);font-size:15px;padding:0 20px 30px}
   .journey li{grid-template-columns:1fr 1fr;gap:16px 50px;align-items:center}.journey li>div:first-child{align-self:center}
   .more ul{columns:2;column-gap:50px}section{padding-block:76px}
 }
+#gift{background:#fef9c3;color:#713f12;text-align:center;font-weight:700;padding:10px 16px}
 </style>
 </head>
 <body>
+<p id="gift" hidden>🎁 معك دعوة: شهر هدية مع أول اشتراك</p>
 <header class="hero"><div class="wrap top">
   <div class="brand"><img src="../icons/foam.svg" alt="" width="40" height="40">محلّي برو</div>
   <div><h1>دفتر المغسلة صار على هاتفك</h1>
@@ -110,6 +112,7 @@ footer{text-align:center;color:var(--soft);font-size:15px;padding:0 20px 30px}
   <li><b>الموظف يسجّل، والمالية لك وحدك</b><span>لا يرى الموظف الصندوق ولا يغيّر الأسعار.</span></li>
   <li><b>الديون لا تُنسى</b><span>كل من سُلّم طلبه ولم يدفع يظهر في قائمة واحدة.</span></li>
   <li><b>بياناتك محفوظة خارج هاتفك</b><span>إذا ضاع الهاتف أو انكسر، تدخل من هاتف آخر وتجد كل شيء. ونأخذ نسخة احتياطية كل ليلة.</span></li>
+  <li><b>ادعُ محلاً واكسب شهراً</b><span>إذا اشترك محل بدعوتك، لك شهر مجاني وله شهر.</span></li>
   <li><b>بالعربية والإنجليزية</b><span>كل موظف يختار لغته على هاتفه، ورسائل الزبائن تبقى بالعربية.</span></li>
   <li><b>آيفون وأندرويد وكمبيوتر</b><span>يفتح من الرابط مباشرة، دون تحميل من المتجر.</span></li>
 </ul></div></section>
@@ -129,5 +132,10 @@ footer{text-align:center;color:var(--soft);font-size:15px;padding:0 20px 30px}
 </main>
 <footer>محلّي برو<br><a href="mailto:mahallipro@gmail.com">mahallipro@gmail.com</a></footer>
 <div class="stick"><a class="go" href="../#signup">ابدأ التجربة المجانية</a></div>
+<script>
+// رابط دعوة من محل آخر: ننقل الرمز إلى صفحة التسجيل
+var ref = /^#ref=([A-Z0-9]{6})$/i.exec(location.hash);
+if (ref) { document.getElementById('gift').hidden = false; document.querySelectorAll('.go').forEach(function (a) { a.href = '../#signup=' + ref[1]; }); }
+</script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-:root{--v:"45"}
+:root{--v:"46"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -218,3 +218,5 @@ button.add-card:not(.alt){display:grid;place-content:center;justify-items:center
 .visit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#f0f9ff;border-radius:12px;padding:8px 10px;font-size:14px}.visit span{flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
 .order .visit a{background:#e0f2fe;color:#0c4a6e;border-radius:10px;padding:8px 12px;text-decoration:none;font-weight:700;font-size:13px}.order .visit a.way{background:#dcfce7;color:#14532d}
 .chip.visits{justify-self:start}.day{color:#0f766e;font-size:15px;padding-top:4px}
+/* ===== دعوة المحلات ===== */
+.gift-note{background:#fef9c3;color:#713f12;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700}
