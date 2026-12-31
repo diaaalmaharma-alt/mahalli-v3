@@ -1,4 +1,4 @@
-:root{--v:"39"}
+:root{--v:"40"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -189,5 +189,15 @@ input[type=time]{-webkit-appearance:none;appearance:none;min-width:0;min-height:
 #staffview #stafflog small,#staffview #attlink small{text-align:start}
 /* ===== خدمات الملابس ===== */
 #items>.service{grid-column:1/-1}.service button{padding:11px 2px;font-size:14px}
-.edit.services{grid-template-columns:1fr 44px;border:1px solid #bae6e4;border-radius:14px;padding:8px}.edit .svc{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.svc label{display:grid;gap:2px;font-size:12px;font-weight:700}
 #sample{font-weight:400;font-size:14px}
+.count{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-inline-start:4px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px}
+.empty{grid-column:1/-1;justify-items:center;text-align:center}
+/* قائمة الأسعار */
+.price-list{border:1px solid #bae6e4;border-radius:14px;overflow:hidden}
+.price-row{display:grid;grid-template-columns:minmax(0,1fr) 92px 40px;gap:8px;align-items:center;padding:5px 10px}.price-row+.price-row{border-top:1px solid #e2f3f3}
+.price-row.head{background:#ecfeff;font-size:12px;font-weight:700;color:#475569;padding-block:8px}.price-row.head span:nth-child(2){text-align:center}
+.price-row input{border-color:transparent;padding:9px 6px;background:none}.price-row input[type=number]{border-color:#a5d8dd;background:#fff;text-align:center;font-weight:700}
+.price-row button.x:not(.alt){background:none;color:#94a3b8;padding:8px 0;font-size:15px}.price-row .en{grid-column:1/-1;border-color:#a5d8dd}
+.price-row.size{grid-template-columns:1fr 12px 1fr 40px}.price-row>b{font-size:14px}
+.more-prices{color:#475569;font-size:14px}.more-prices summary{cursor:pointer;padding:8px 0;font-weight:700}.more-prices[open]{display:grid;gap:10px}
+#pricesview .tabs.service button{font-size:13px}
