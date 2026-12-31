@@ -1,4 +1,4 @@
-const APP_VERSION = '42';
+const APP_VERSION = '43';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -185,8 +185,18 @@ const clothLabel = o => carpetCount(o.items) > 0
 const piecesLine = items => pieces(items) > 0 ? t('pieces', { n: pieces(items) }) : '';
 // رسائل المحل: النص الذي كتبه المالك في الإعدادات، وإلا النص الأصلي
 const message = (key, vars) => fillText(shop.shops.messages?.[key === 'ready_message' ? 'ready' : key] || STRINGS.ar[key], vars);
+/* السيارات: رقم اللوحة هو الأساس، والاسم والهاتف اختياريان. بلا اسم: يُحفظ رقم اللوحة مكانه */
+const CARS = 'سيارات';
+const allCars = items => items.length > 0 && items.every(x => x.cat === CARS);
+function cleanPlate(v) {
+  const p = v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\s*[-–—/]\s*/g, '-').replace(/\s+/g, ' ').trim();
+  return /^\d{7}$/.test(p) ? p.slice(0, 2) + '-' + p.slice(2) : p;
+}
+const plateKey = v => cleanPlate(v).replace(/[^0-9A-Za-zء-ي]/g, '');
+const realName = o => o.plate && o.customer_name === o.plate ? '' : o.customer_name;
+const whoIs = o => (o.plate ? `🚗 <bdi dir="ltr">${esc(o.plate)}</bdi> ` : '') + `<bdi>${esc(customerName(realName(o)))}</bdi>`;
 const receiptLink = o => waCustomer(o.customer_phone, () => message('receipt', { shop: shop.shops.name, id: o.number, name: o.customer_name,
-  items: [...o.items.map(itemLine), piecesLine(o.items)].filter(Boolean).join('\n'), total: money(+o.total), paid: money(+o.paid),
+  items: [o.plate && t('plate_line', { plate: o.plate }), ...o.items.map(itemLine), piecesLine(o.items)].filter(Boolean).join('\n'), total: money(+o.total), paid: money(+o.paid),
   rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' }));
 // إيصال مختصر للرسالة العادية: الرسالة العربية الطويلة تُحسب عدة رسائل
 const receiptSms = o => sms(o.customer_phone, inArabic(() => t('receipt_sms', { shop: shop.shops.name, id: o.number, total: money(+o.total), rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' })));
@@ -433,6 +443,7 @@ function totals() {
   if (piecesLine(b.items)) $('lines').innerHTML += `<div class="sum"><b>${piecesLine(b.items)}</b></div>`;
   $('total').textContent = money(b.total);
   $('bill').hidden = !b.items.length;
+  drawCar();
 }
 // تعديل الأسعار أثناء تسجيل طلب لا يمسح ما اختير: نربط الكميات بالاسم والقسم بدل الترتيب
 function keepPicked(change) {
@@ -515,26 +526,38 @@ function dueOptions(chosen) {
 }
 let dueChanged = false;
 function setDue(value) { $('due').innerHTML = dueOptions(value); }
-function resetDue() { dueChanged = false; setDue(day(2)); }
+// السيارة تخلص اليوم، وغيرها بعد يومين
+const carOrder = () => { const items = catalog ? bill().items : []; // عند بدء التشغيل لا توجد أسعار بعد
+  return items.length ? allCars(items) : cat === CARS; };
+function resetDue() { dueChanged = false; setDue(day(carOrder() ? 0 : 2)); }
+function drawCar() {
+  const only = carOrder(), some = only || bill().items.some(x => x.cat === CARS);
+  $('platebox').hidden = !some;
+  $('cname').placeholder = t(only ? 'name_optional' : 'customer_name');
+  $('cphone').placeholder = only ? t('phone_optional') : t('phone_short');
+  $('cphone').dir = only && !$('cphone').value ? document.documentElement.dir : 'ltr';
+  if (!dueChanged && $('due').options.length && $('due').value !== day(only ? 0 : 2)) setDue(day(only ? 0 : 2));
+}
 $('due').onchange = () => dueChanged = true;
 $('save').onclick = async () => {
-  const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill(), due = $('due').value;
+  const phone = digits($('cphone').value), b = bill(), due = $('due').value, only = allCars(b.items);
+  const plate = $('platebox').hidden ? '' : cleanPlate($('cplate').value), name = $('cname').value.trim() || (only ? plate : '');
   say('');
-  if (!name || !phone) return say(t('need_customer'));
-  if (!validPhone(phone)) return say(t('need_phone'));
   if (!b.items.length) return say(t('need_items'));
+  if (only ? !name : !name || !phone) return say(t(only ? 'need_plate' : 'need_customer'));
+  if (phone ? !validPhone(phone) : !only) return say(t('need_phone'));
   if (!due || due < day()) return say(t('need_due'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number').single();
     if (error) fail('fail_save_order', error);
     else {
-      $('wa').href = receiptLink({ number: data.number, customer_name: name, customer_phone: phone, due_date: due, ...b });
+      $('wa').href = receiptLink({ number: data.number, customer_name: name, customer_phone: phone, plate, due_date: due, ...b });
       $('sms').href = receiptSms({ number: data.number, customer_phone: phone, due_date: due, ...b });
-      $('sent').hidden = false;
+      $('sent').hidden = !phone; // بلا رقم لا توجد رسالة
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
       $('label').hidden = !$('label').innerHTML;
-      qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
+      qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
       if (queue.length) say(t('uploading'));
@@ -550,7 +573,7 @@ $('save').onclick = async () => {
 let custLatest = 0, custTimer, custFound = [];
 function clearCustomer() { clearTimeout(custTimer); custLatest++; custFound = []; $('cust').innerHTML = ''; $('cust').hidden = true; }
 async function customerOrders(filterBy) {
-  const { data, error } = await filterBy(db.from('orders').select('customer_name, customer_phone, total, paid, status').eq('shop_id', shop.shop_id).neq('status', 'cancelled').neq('customer_phone', ''))
+  const { data, error } = await filterBy(db.from('orders').select('customer_name, customer_phone, plate, total, paid, status').eq('shop_id', shop.shop_id).neq('status', 'cancelled'))
     .order('id', { ascending: false }).limit(200);
   return error ? [] : data;
 }
@@ -562,7 +585,7 @@ function customerTyping(event) {
   custTimer = setTimeout(async () => {
     const mine = ++custLatest;
     try {
-      const rows = await customerOrders(q => byPhone ? q.like('customer_phone', `%${phoneCore(num)}%`) : q.filter('customer_name', 'imatch', loose(name)));
+      const rows = await customerOrders(q => byPhone ? q.like('customer_phone', `%${phoneCore(num)}%`) : q.neq('customer_phone', '').filter('customer_name', 'imatch', loose(name)));
       if (mine !== custLatest) return;
       // الأحدث أولاً، ورقم واحد لكل زبون
       const seen = new Set();
@@ -586,6 +609,35 @@ async function pickCustomer(i) {
   } catch (e) { /* كما سبق */ }
 }
 $('cname').oninput = $('cphone').oninput = customerTyping;
+/* سيارة سابقة: يكفي جزء من رقم اللوحة */
+let carsFound = [];
+$('cplate').oninput = () => {
+  clearCustomer();
+  $('label').hidden = true;
+  const key = plateKey($('cplate').value);
+  if (key.length < 3) return;
+  custTimer = setTimeout(async () => {
+    const mine = ++custLatest;
+    try {
+      const rows = await customerOrders(q => q.like('plate_key', `%${key}%`));
+      if (mine !== custLatest) return;
+      const seen = new Set();
+      carsFound = rows.filter(o => !seen.has(plateKey(o.plate)) && seen.add(plateKey(o.plate))).slice(0, 4).map(o => ({ ...o, rows: rows.filter(x => plateKey(x.plate) === plateKey(o.plate)) }));
+      $('cust').hidden = !carsFound.length;
+      $('cust').innerHTML = carsFound.map((o, i) => `<button type="button" class="chip" onclick="pickCar(${i})">${whoIs(o)}</button>`).join('');
+    } catch (e) { /* مجرد مساعدة */ }
+  }, 300);
+};
+function pickCar(i) {
+  const o = carsFound[i], debt = sum(o.rows.filter(x => x.status === 'delivered').map(x => x.total - x.paid));
+  // آخر اسم ورقم معروفين لهذه السيارة
+  const named = o.rows.find(x => realName(x)), called = o.rows.find(x => x.customer_phone);
+  clearCustomer();
+  $('cplate').value = o.plate; $('cname').value = named ? realName(named) : ''; $('cphone').value = called?.customer_phone || '';
+  drawCar();
+  $('cust').hidden = false;
+  $('cust').innerHTML = `<span>${t('known_car', { count: o.rows.length })}</span>${debt > 0 ? ` <b class="bad">${t('customer_debt', { amount: money(debt) })}</b>` : ''}`;
+}
 
 /* ===== ملاحظات الطلب ===== */
 // تُحفظ الرموز في قاعدة البيانات، والتسمية من ملف النصوص
@@ -742,7 +794,7 @@ async function load() {
     if (term.startsWith('#') || num.length < 2) query = query.eq('number', num);
     else {
       const phone = phoneCore(num);
-      query = query.like('customer_phone', num.length < 4 ? `%${num}` : `%${phone}%`);
+      query = query.or(`customer_phone.like.*${num.length < 4 ? num : phone + '*'},plate_key.like.*${num}*`);
       if (num.length < 16) exact = base().eq('number', num);
     }
   } else query = query.filter('customer_name', 'imatch', loose(term));
@@ -809,7 +861,7 @@ async function cancelOrder() {
 let fixing = null;
 function askEdit(id) {
   const o = id && orders.find(x => x.id === id);
-  fixing = o ? { id, name: o.customer_name, phone: o.customer_phone, discount: +o.discount, refund: '', add: '',
+  fixing = o ? { id, name: realName(o), phone: o.customer_phone, plate: o.plate || '', discount: +o.discount, refund: '', add: '',
     lines: o.items.map(x => ({ ...x, price: +x.price, qty: +x.qty })) } : null;
   if (o) { editing = cancelling = paying = null; }
   list();
@@ -862,6 +914,7 @@ function editBox(o) {
     ? catalog.sizes.map(([l, w], i) => `<option value="s${i}">${carpetName(l, w)} (${money(round(l * w * catalog.rate))})</option>`).join('') + `<option value="custom"${fixing.add ? ' selected' : ''}>${t('custom_size')}</option>`
     : catalog.items.map((x, i) => x.cat === c ? servicesOf(x).map(k => { const l = itemLineOf(x, k); return `<option value="i${i}:${k}">${esc(itemName(l.name))} · ${money(l.price)}</option>`; }).join('') : '').join(''))).join('');
   return `<div class="fix-box"><b>${t('edit_order')}</b>
+    ${o.plate ? `<input dir="ltr" inputmode="tel" maxlength="15" aria-label="${t('plate')}" placeholder="${t('plate')}" value="${esc(fixing.plate)}" oninput="fixing.plate=this.value">` : ''}
     <input maxlength="200" aria-label="${t('customer_name')}" placeholder="${t('customer_name')}" value="${esc(fixing.name)}" oninput="fixing.name=this.value">
     <input type="tel" dir="ltr" aria-label="${t('phone_label')}" placeholder="${t('phone_short')}" value="${esc(fixing.phone)}" oninput="fixing.phone=this.value">
     ${fixing.lines.map((x, i) => `<div class="fix-line"><span>${esc(lineName(x))}<small>${money(x.price)}</small></span><span class="qty"><button aria-label="${t('increase')}" onclick="fixStep(${i},1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${x.qty}" oninput="fixQty(${i},this.value)"><button class="alt" aria-label="${t('decrease')}" onclick="fixStep(${i},-1)">−</button></span></div>`).join('')}
@@ -872,12 +925,13 @@ function editBox(o) {
     <div class="pay"><button onclick="saveEdit(this)">${t('save_edit')}</button><button class="alt" onclick="askEdit(null)">${t('keep_order')}</button></div></div>`;
 }
 async function saveEdit(btn) {
-  const f = fixing, o = orders.find(x => x.id === f.id), name = f.name.trim(), phone = digits(f.phone);
-  const lines = f.lines.filter(x => x.qty > 0);
+  const f = fixing, o = orders.find(x => x.id === f.id), phone = digits(f.phone);
+  const lines = f.lines.filter(x => x.qty > 0), plate = o.plate ? cleanPlate(f.plate) : '', name = f.name.trim() || plate;
   say('');
-  if (!name || !phone) return say(t('need_customer'));
+  if (o.plate && !plate) return say(t('need_plate'));
+  if (!name || (!phone && !o.plate)) return say(t('need_customer'));
   // رقم قديم لم يتغير لا يمنع حفظ باقي التعديل
-  if (phone !== o.customer_phone && !validPhone(phone)) return say(t('need_phone'));
+  if (phone && phone !== o.customer_phone && !validPhone(phone)) return say(t('need_phone'));
   if (!lines.length) return say(t('need_items'));
   const below = fixTotal() < +o.paid;
   if (below && !can('cancelOrder')) return say(t('err_below_paid'));
@@ -885,6 +939,7 @@ async function saveEdit(btn) {
   btn.disabled = true;
   try {
     const { data, error } = await db.rpc('edit_order', { order_id: f.id, new_name: name, new_phone: phone, new_items: lines, new_discount: round(f.discount), refund: below ? f.refund : null });
+    if (!error && plate !== (o.plate || '')) await db.from('orders').update({ plate }).eq('id', f.id);
     if (!error) { fixing = null; delete histories[f.id]; await load(); return say(t('edit_done', { id: o.number, total: money(+data) })); }
     fail('fail_save_change', error);
   } catch (e) { say(t('offline')); }
@@ -917,14 +972,15 @@ function card(o) {
   const messageKey = { received: 'progress_message', ready: 'ready_message' }[o.status] || 'delivered_message';
   // جاهز منذ يوم أو أكثر: تتحول الرسالة إلى تذكير
   const waited = daysReady(o), remind = waited > 0;
-  const text = inArabic(() => (remind ? t('remind_message', { name: o.customer_name, shop: shop.shops.name, id: o.number, ago: daysAgo(waited) }) : message(messageKey, { shop: shop.shops.name, id: o.number })) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : ''));
+  const text = inArabic(() => (remind ? t('remind_message', { name: realName(o), shop: shop.shops.name, id: o.number, ago: daysAgo(waited) }).replace(' ،', '،')
+    : o.plate && o.status === 'ready' && allCars(o.items) && !shop.shops.messages?.ready ? t('car_ready', { shop: shop.shops.name, plate: o.plate }) : message(messageKey, { shop: shop.shops.name, id: o.number })) + (rest > 0 ? t('ready_rest', { amount: money(rest) }) : ''));
   const main = rest > 0 ? `<button class="main" onclick="askPay(${o.id})">${t(open ? 'deliver_collect' : 'collect')}</button>`
     : open ? `<button class="main" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
   const actions = cancelled ? '' : paying === o.id
     ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
     : main + (o.status === 'received' ? `<button class="ready" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '');
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
-    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} <bdi>${esc(customerName(o.customer_name))}</bdi></button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
+    <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${whoIs(o)}</button> <span class="tag state-${o.status}">${t('status_' + o.status)}</span>${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? money(rest) : t('paid_full')}</b></div>
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
     ${remind ? `<span class="waiting">⏰ ${t('ready_since', { ago: daysAgo(waited) })}${o.reminded_at ? ' · ' + t('last_reminder', { ago: daysAgo(Math.max(0, Math.round((Date.parse(day()) - Date.parse(new Date(o.reminded_at).toLocaleDateString('en-CA'))) / 86400000))) }) : ''}</span>` : ''}
     ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
@@ -1164,7 +1220,7 @@ function debtsWindow() {
     <small>${dmy(d.date)}</small>
     <div class="actions">${paying === d.id
       ? `<b>${t('how_paid', { amount: (+d.rest).toFixed(REGION.decimals) })}</b><button class="main" onclick="payDebt(${d.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payDebt(${d.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="paying=null;drawFinance()">✕</button>`
-      : `<button class="main" onclick="paying=${d.id};drawFinance()">${t('collect')}</button>`}</div>${contactRow(d.phone, inArabic(() => t('delivered_message', { shop: shop.shops.name, id: d.number }) + t('ready_rest', { amount: money(+d.rest) })))}</div>`).join('');
+      : `<button class="main" onclick="paying=${d.id};drawFinance()">${t('collect')}</button>`}</div>${!d.phone ? '' : contactRow(d.phone, inArabic(() => t('delivered_message', { shop: shop.shops.name, id: d.number }) + t('ready_rest', { amount: money(+d.rest) })))}</div>`).join('');
   return `<div class="panel big"><span>${t('debts_delivered')}</span><b>${money(debtsTotal())}</b></div>`
     + (rows || `<p class="hint">${t('no_debts')}</p>`)
     + `<div class="panel">${finRow(t('debts_active'), money(+fin.active_owed))}<button class="alt" onclick="filter='active';view('orders')">${t('show_active')}</button></div>`;
@@ -1713,7 +1769,7 @@ let updateChecked = Date.now();
 const reloadApp = () => location.replace(appUrl + '?r=' + Date.now());
 // لا نعيد التحميل وحدنا إلا إذا لم يكن المستخدم في منتصف عمل
 const idle = () => !$('auth').hidden ? [...document.querySelectorAll('#auth input')].every(el => !el.value)
-  : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'note', 'disc', 'paid'].some(id => $(id).value);
+  : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'cplate', 'note', 'disc', 'paid'].some(id => $(id).value);
 async function checkUpdate() {
   if (document.hidden || Date.now() - updateChecked < 60000) return;
   updateChecked = Date.now();

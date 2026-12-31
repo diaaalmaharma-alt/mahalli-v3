@@ -1,4 +1,4 @@
-:root{--v:"42"}
+:root{--v:"43"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -206,3 +206,4 @@ input[type=time]{-webkit-appearance:none;appearance:none;min-width:0;min-height:
 .price-card input{width:64px;flex:none;padding:7px 2px;text-align:center;font-weight:700}.price-card.size{gap:2px;padding:5px}.price-card.size input{width:auto;flex:1;min-width:0}.price-card button.x:not(.alt){background:none;color:#94a3b8;padding:6px;font-size:14px}
 .setup .chip.big{padding:12px 16px;font-size:15px}
 button.add-card:not(.alt){display:grid;place-content:center;justify-items:center;min-height:90px;background:none;border:2px dashed #7cc7c3;color:#0f766e;border-radius:14px;font-size:14px}.add-card i{font-style:normal;font-size:28px;line-height:1.1}
+#platebox{display:flex;align-items:center;gap:8px;background:#ecfeff;border:2px solid #0f766e;border-radius:14px;padding:4px 12px}#platebox span{font-size:26px}#platebox input{border:0;background:none;font-size:22px;font-weight:900;text-align:center;letter-spacing:1px;padding:9px 4px}#platebox input::placeholder{font-size:16px;letter-spacing:0}

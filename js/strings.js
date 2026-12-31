@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '42';
+const STRINGS_VERSION = '43';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -112,7 +112,7 @@ const STRINGS = {
     length: 'الطول',
     width: 'العرض',
 
-    search: 'ابحث بالاسم أو رقم الهاتف أو رقم الطلب',
+    search: 'ابحث: اسم، هاتف، رقم طلب، أو لوحة',
     filter_active: 'النشطة',
     filter_delivered: 'تم التسليم',
     status_received: 'قيد العمل',
@@ -550,6 +550,13 @@ const STRINGS = {
     done_editing: "✓ تم",
     add_piece: "إضافة قطعة",
     add_service: "إضافة خدمة",
+    plate: "رقم اللوحة",
+    plate_line: "رقم السيارة: {plate}",
+    name_optional: "الاسم (اختياري)",
+    phone_optional: "الهاتف (اختياري)",
+    need_plate: "اكتب رقم اللوحة، أو اسم الزبون.",
+    known_car: "سيارة سابقة. عدد الزيارات: {count}",
+    car_ready: "{shop}: سيارتكم رقم {plate} جاهزة للاستلام.",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -662,7 +669,7 @@ const STRINGS = {
     custom_size: "Other size (metres)",
     length: "Length",
     width: "Width",
-    search: "Search by name, phone or order number",
+    search: "Name, phone, order number or plate",
     filter_active: "Active",
     filter_delivered: "Delivered",
     status_received: "In progress",
@@ -1089,6 +1096,13 @@ const STRINGS = {
     done_editing: "✓ Done",
     add_piece: "Add an item",
     add_service: "Add a service",
+    plate: "Plate number",
+    plate_line: "Car plate: {plate}",
+    name_optional: "Name (optional)",
+    phone_optional: "Phone (optional)",
+    need_plate: "Enter the plate number or the customer name.",
+    known_car: "Returning car. Visits: {count}",
+    car_ready: "{shop}: your car {plate} is ready.",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",
