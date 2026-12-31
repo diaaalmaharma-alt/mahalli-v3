@@ -1,4 +1,4 @@
-const APP_VERSION = '44';
+const APP_VERSION = '45';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -115,7 +115,7 @@ function setLang(lang) { LANG = lang; TEXT_VARS.currency = currency(); }
 try { setLang(localStorage.getItem('lang') === 'en' ? 'en' : 'ar'); } catch (e) { setLang('ar'); }
 function inArabic(write) { const old = LANG; setLang('ar'); try { return write(); } finally { setLang(old); } }
 // أسماء الأصناف تُحفظ بالعربية. بالإنجليزية نعرض الاسم الذي كتبه المالك، أو ترجمة الأصناف الشائعة
-const ITEM_EN = { 'قميص': 'Shirt', 'بنطلون': 'Trousers', 'بنطال': 'Trousers', 'جينز': 'Jeans', 'بدلة': 'Suit', 'عباءة': 'Abaya', 'عباية': 'Abaya', 'فستان': 'Dress', 'ثوب': 'Thobe', 'دشداشة': 'Thobe', 'جاكيت': 'Jacket', 'معطف': 'Coat', 'بلوزة': 'Blouse', 'تيشيرت': 'T-shirt', 'تنورة': 'Skirt', 'حذاء': 'Shoes', 'بوط': 'Shoes', 'شماغ': 'Shemagh', 'ربطة عنق': 'Tie', 'جلباب': 'Jilbab', 'بطانية مفرد': 'Single blanket', 'بطانية مزدوج': 'Double blanket',
+const ITEM_EN = { 'قميص': 'Shirt', 'بنطلون': 'Trousers', 'بنطال': 'Trousers', 'جينز': 'Jeans', 'بدلة': 'Suit', 'عباءة': 'Abaya', 'عباية': 'Abaya', 'فستان': 'Dress', 'ثوب': 'Thobe', 'دشداشة': 'Thobe', 'جاكيت': 'Jacket', 'معطف': 'Coat', 'بلوزة': 'Blouse', 'تيشيرت': 'T-shirt', 'تنورة': 'Skirt', 'حذاء': 'Shoes', 'بوط': 'Shoes', 'شماغ': 'Shemagh', 'ربطة عنق': 'Tie', 'رسوم مستعجل': 'Urgent fee', 'رسوم توصيل': 'Delivery fee', 'جلباب': 'Jilbab', 'بطانية مفرد': 'Single blanket', 'بطانية مزدوج': 'Double blanket',
   'حرام': 'Blanket', 'بطانية': 'Blanket', 'لحاف': 'Duvet', 'شرشف': 'Bed sheet', 'مخدة': 'Pillow', 'فرشة': 'Mattress', 'ستارة': 'Curtain', 'برداية': 'Curtain',
   'مقعد كنب': 'Sofa seat', 'كنبة ثلاثة مقاعد': '3-seat sofa', 'كنب زاوية': 'Corner sofa', 'غسيل سيارة صغيرة': 'Small car wash', 'غسيل سيارة دفع رباعي': 'SUV wash', 'غسيل VIP': 'VIP wash', 'دراي كلين سيارة': 'Car dry clean', 'تغيير زيت': 'Oil change' };
 const itemName = name => {
@@ -187,7 +187,8 @@ const piecesLine = items => pieces(items) > 0 ? t('pieces', { n: pieces(items) }
 const message = (key, vars) => fillText(shop.shops.messages?.[key === 'ready_message' ? 'ready' : key] || STRINGS.ar[key], vars);
 /* السيارات: رقم اللوحة هو الأساس، والاسم والهاتف اختياريان. بلا اسم: يُحفظ رقم اللوحة مكانه */
 const CARS = 'سيارات';
-const allCars = items => items.length > 0 && items.every(x => x.cat === CARS);
+// الرسوم (مستعجل، توصيل) سطر من قسم other، فلا تغيّر نوع الطلب
+const allCars = items => { const real = items.filter(x => x.cat !== 'other'); return real.length > 0 && real.every(x => x.cat === CARS); };
 function cleanPlate(v) {
   const p = v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\s*[-–—/]\s*/g, '-').replace(/\s+/g, ' ').trim();
   return /^\d{7}$/.test(p) ? p.slice(0, 2) + '-' + p.slice(2) : p;
@@ -408,6 +409,7 @@ function useCatalog(c) {
     items: c.items.map(x => ({ name: String(x.name), price: +x.price, cat: String(x.cat), ...(x.en && { en: String(x.en) }), ...Object.fromEntries(EXTRA.filter(k => +x[k] > 0).map(k => [k, +x[k]])) })),
     ...(Array.isArray(c.services) && { services: offered(c) }),
     ...(Array.isArray(c.sections) && { sections: sectionsOf(c) }),
+    ...(c.fees && { fees: { urgent: +c.fees.urgent || 0, delivery: +c.fees.delivery || 0 } }),
     ...(c.sample && { sample: true }), // اختار أقسامه ولم يكتب أسعاره بعد
     rate: +c.rate,
     sizes: c.sizes.map(([l, w]) => [+l, +w])
@@ -430,6 +432,9 @@ function addCustom() {
 function bill() {
   const items = catalog.items.flatMap((x, i) => servicesOf(x).map(k => ({ ...itemLineOf(x, k), qty: qty[qtyKey(i, k)] || 0 }))).filter(x => x.qty > 0)
     .concat(Object.values(carpets).map(c => ({ name: savedCarpet(c.l, c.w), cat: CARPETS, price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })));
+  const base = round(items.reduce((a, x) => a + round(x.price * x.qty), 0)), fees = catalog.fees || {};
+  if (items.length && newTags.has('urgent') && fees.urgent > 0) items.push({ name: STRINGS.ar.fee_urgent, price: round(base * fees.urgent / 100), cat: 'other', qty: 1 });
+  if (items.length && newTags.has('delivery') && fees.delivery > 0) items.push({ name: STRINGS.ar.fee_delivery, price: round(fees.delivery), cat: 'other', qty: 1 });
   const sub = round(items.reduce((a, x) => a + round(x.price * x.qty), 0));
   const discount = Math.min(sub, Math.max(0, round(+$('disc').value || 0)));
   const total = round(sub - discount);
@@ -482,6 +487,23 @@ async function savePicks(btn) {
     picks = null; useCatalog(data); qty = kept; carpets = keptCarpets; draw();
     if (currentView === 'settings') openSettings(null);
     say(t('settings_saved'));
+  } catch (e) { btn.disabled = false; say(t('offline')); }
+}
+function feesPage() {
+  const f = catalog.fees || {};
+  return `<div class="panel form"><small>${t('fees_hint')}</small><label>${t('fee_urgent_input')}<input id="feeurgent" type="number" min="0" max="300" step="5" inputmode="decimal" value="${f.urgent || ''}"></label>
+    <label>${t('fee_delivery_input')}<input id="feedelivery" type="number" min="0" step="0.25" inputmode="decimal" value="${f.delivery || ''}"></label></div><button onclick="saveFees(this)">${t('save')}</button>`;
+}
+async function saveFees(btn) {
+  const urgent = round(+$('feeurgent').value || 0), delivery = round(+$('feedelivery').value || 0);
+  say('');
+  if (urgent < 0 || urgent > 300 || delivery < 0) return say(t('need_amount'));
+  btn.disabled = true;
+  const data = { ...structuredClone(catalog), fees: { urgent, delivery }, ...(samplePrices && { sample: true }) };
+  try {
+    const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data, updated_at: new Date().toISOString() }).select('shop_id').single();
+    if (error) { btn.disabled = false; return fail('fail_save_change', error); }
+    keepPicked(() => useCatalog(data)); openSettings(null); say(t('settings_saved'));
   } catch (e) { btn.disabled = false; say(t('offline')); }
 }
 function drawSetup() {
@@ -552,7 +574,7 @@ $('save').onclick = async () => {
   if (!due || due < day()) return say(t('need_due'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number').single();
     if (error) fail('fail_save_order', error);
     else {
       $('wa').href = receiptLink({ number: data.number, customer_name: name, customer_phone: phone, plate, due_date: due, ...b });
@@ -560,7 +582,7 @@ $('save').onclick = async () => {
       $('sent').hidden = !phone; // بلا رقم لا توجد رسالة
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
       $('label').hidden = !$('label').innerHTML;
-      qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note'].forEach(id => $(id).value = '');
+      qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
       if (queue.length) say(t('uploading'));
@@ -652,21 +674,42 @@ const TAGS = ['urgent', 'delivery', 'packing', 'stain'];
 const tagButtons = (chosen, action) => TAGS.map(k => `<button type="button" class="chip${chosen.has(k) ? ' on' : ''}" aria-pressed="${chosen.has(k)}" onclick="${action}('${k}')">${t('tag_' + k)}</button>`).join('');
 const flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
 let newTags = new Set(), editing = null; // editing: الطلب المفتوح لتعديل ملاحظاته
-function drawTags() { $('tags').innerHTML = tagButtons(newTags, 'toggleNewTag'); }
-function toggleNewTag(k) { flip(newTags, k); drawTags(); }
+function drawTags() {
+  $('tags').innerHTML = tagButtons(newTags, 'toggleNewTag');
+  $('visitbox').hidden = !newTags.has('delivery');
+  $('visittime').innerHTML = timeOptions($('visittime').value);
+}
+function toggleNewTag(k) { flip(newTags, k); drawTags(); totals(); }
+/* التوصيل والعمل المتنقل: عنوان (نص أو رابط موقع من واتساب) وساعة */
+const clockText = v => new Date('2000-01-01T' + v.slice(0, 5)).toLocaleTimeString(LANG === 'ar' ? 'ar-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+function timeOptions(chosen) {
+  const now = (chosen || '').slice(0, 5), slots = Array.from({ length: 34 }, (_, i) => `${String(7 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`).filter(v => v < '24:00');
+  if (now && !slots.includes(now)) slots.push(now), slots.sort();
+  return `<option value="">${t('any_time')}</option>` + slots.map(v => `<option value="${v}"${v === now ? ' selected' : ''}>${clockText(v)}</option>`).join('');
+}
+const MAP_LINK = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.[a-z.]{2,6}\/maps|maps\.google\.com|maps\.apple\.com)[^\s"'<>]*/i;
+const mapUrl = address => MAP_LINK.exec(address)?.[0] || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
+const addressText = address => address.replace(MAP_LINK, '').trim() || t('map_place');
+function visitView(o) {
+  if (!o.address && !o.visit_time) return '';
+  const text = inArabic(() => t('on_way', { shop: shop.shops.name }));
+  return `<div class="visit">${o.visit_time ? `<b>🕐 ${clockText(o.visit_time)}</b>` : ''}${o.address ? `<span>${esc(addressText(o.address))}</span>` : ''}
+    ${o.address ? `<a target="_blank" rel="noopener" href="${esc(mapUrl(o.address))}">📍 ${t('open_map')}</a>` : ''}${o.customer_phone && isOpen(o) ? `<a class="way" target="_blank" rel="noopener" href="${esc(wa(o.customer_phone, text))}">🚚 ${t('on_way_button')}</a>` : ''}</div>`;
+}
 function editNotes(id) {
   const o = orders.find(x => x.id === id);
-  editing = editing?.id === id ? null : { id, tags: new Set(o.tags || []), note: o.note || '' };
+  editing = editing?.id === id ? null : { id, tags: new Set(o.tags || []), note: o.note || '', address: o.address || '', time: (o.visit_time || '').slice(0, 5) };
   list();
 }
 function toggleEditTag(k) { flip(editing.tags, k); list(); }
 async function saveNotes() {
-  if (await change(editing.id, { tags: [...editing.tags], note: editing.note.trim() })) editing = null;
+  if (await change(editing.id, { tags: [...editing.tags], note: editing.note.trim(), address: editing.address.trim(), visit_time: editing.time || null })) editing = null;
 }
 const notesView = o => (o.tags?.length ? `<div class="chips">${o.tags.map(k => `<span class="tag ${k}">${t('tag_' + k)}</span>`).join('')}</div>` : '')
   + (o.note ? `<p class="note">${esc(o.note)}</p>` : '');
 const notesEditor = o => editing?.id !== o.id ? '' : `<div class="chips">${tagButtons(editing.tags, 'toggleEditTag')}</div>
     <input maxlength="300" aria-label="${t('note_input')}" placeholder="${t('note_input')}" value="${esc(editing.note)}" oninput="editing.note=this.value">
+    ${editing.tags.has('delivery') || editing.address || editing.time ? `<label>${t('address')}<input maxlength="500" placeholder="${t('address_hint')}" value="${esc(editing.address)}" oninput="editing.address=this.value"></label><label>${t('visit_time')}<select onchange="editing.time=this.value">${timeOptions(editing.time)}</select></label>` : ''}
     <button onclick="saveNotes()">${t('save_notes')}</button>`;
 
 /* ===== صور الطلب ===== */
@@ -813,13 +856,19 @@ async function load() {
   searching = term; orders = data; list();
 }
 $('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+let onlyVisits = false;
 function list() {
   $('filters').style.gridTemplateColumns = `repeat(${filters().length},1fr)`;
   $('filters').innerHTML = filters().map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('filter_' + k)}</button>`).join('');
   $('filters').hidden = !!searching;
+  // المواعيد: طلبات التوصيل النشطة مرتبة باليوم ثم الساعة
+  const visits = searching || filter !== 'active' ? [] : orders.filter(o => isOpen(o) && (o.address || o.visit_time || o.tags?.includes('delivery')));
+  if (!visits.length) onlyVisits = false;
+  const byTime = (a, b) => (a.due_date || '9').localeCompare(b.due_date || '9') || (a.visit_time || '99').localeCompare(b.visit_time || '99');
   const waiting = !searching && filter === 'ready' ? orders.filter(inFilter) : [];
   $('list').innerHTML = (waiting.length ? `<p class="hint">${t('ready_summary', { count: waiting.length, amount: money(sum(waiting.map(o => o.total - o.paid))) })}</p>` : '')
-    + orders.filter(o => searching || inFilter(o)).map(card).join('')
+    + (visits.length ? `<button type="button" class="chip visits${onlyVisits ? ' on' : ''}" aria-pressed="${onlyVisits}" onclick="onlyVisits=!onlyVisits;list()">🚚 ${t('visits_button', { n: visits.length })}</button>` : '')
+    + (onlyVisits ? visits.sort(byTime).map((o, i, all) => (i && all[i - 1].due_date === o.due_date ? '' : `<b class="day">${o.due_date === day() ? t('due_today') + ' · ' : ''}${o.due_date ? shortDate(o.due_date) : ''}</b>`) + card(o)).join('') : orders.filter(o => searching || inFilter(o)).map(card).join(''))
     || t(searching ? 'no_results' : filter === 'ready' ? 'no_ready' : 'no_orders');
   orders.filter(o => opened.has(o.id)).forEach(loadPhotos);
 }
@@ -991,6 +1040,7 @@ function card(o) {
     ${o.due_date ? `<span class="due">${late ? t('late') + ' ' : ''}${t('due_short', { date: dmy(o.due_date).slice(0, 5) })}</span>` : ''}
     ${remind ? `<span class="waiting">⏰ ${t('ready_since', { ago: daysAgo(waited) })}${o.reminded_at ? ' · ' + t('last_reminder', { ago: daysAgo(Math.max(0, Math.round((Date.parse(day()) - Date.parse(new Date(o.reminded_at).toLocaleDateString('en-CA'))) / 86400000))) }) : ''}</span>` : ''}
     ${cancelled ? `<p class="cancel-info">${esc(t('cancelled_info', { date: new Date(o.cancelled_at).toLocaleDateString('en-GB'), reason: o.cancel_reason }))}${+o.paid > 0 ? ' · ' + t('cancelled_kept', { amount: money(+o.paid) }) : ''}</p>` : ''}
+    ${visitView(o)}
     ${notesView(o)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
     ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0)}
@@ -1160,7 +1210,7 @@ async function finance() {
   drawFinance();
 }
 function setPeriod(p) { period = p; finForm = null; finance(); }
-function openWindow(name) { finWindow = name; finForm = paying = null; say(''); drawFinance(); scrollTo(0, 0); }
+function openWindow(name) { if (name === 'report') openReport(); finWindow = name; finForm = paying = null; say(''); drawFinance(); scrollTo(0, 0); }
 // رأس كل شاشة داخلية: سهم رجوع يبقى ظاهراً فوق أثناء النزول
 const winHead = (title, back) => `<div class="win-head"><button type="button" class="back" aria-label="${t('back')}" onclick="${back}"></button><h2>${title}</h2></div>`;
 const finRow = (label, value, cls = '') => `<div class="sum row ${cls}${value.startsWith('-') ? ' bad' : ''}"><span>${label}</span><b dir="auto">${value}</b></div>`;
@@ -1174,10 +1224,97 @@ function drawFinance() {
   $('financeview').innerHTML = !finWindow
     ? periodTabs()
       + `<div class="stats"><span>${t('fin_today_orders')}: <b>${fin.today_orders}</b></span><span class="${fin.late ? 'bad' : ''}">${t('fin_late')}: <b>${fin.late}</b></span></div>`
-      + `<div class="tiles">${tile('box', '💵', fin.box === null ? t('box_unset') : money(+fin.box))}${tile('revenue', '📈', money(revenueTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('debts', '⏳', money(debtsTotal()))}</div>`
+      + `<div class="tiles">${tile('box', '💵', fin.box === null ? t('box_unset') : money(+fin.box))}${tile('revenue', '📈', money(revenueTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('debts', '⏳', money(debtsTotal()))}</div>` + menuButton('📊', t('win_report'), t('report_note'), "openWindow('report')")
     : `${winHead(t('win_' + finWindow), 'openWindow(null)')}`
-      + (finWindow === 'debts' ? '' : periodTabs())
-      + { box: boxWindow, revenue: revenueWindow, expenses: expensesWindow, debts: debtsWindow }[finWindow]();
+      + (finWindow === 'debts' || finWindow === 'report' ? '' : periodTabs())
+      + { box: boxWindow, revenue: revenueWindow, expenses: expensesWindow, debts: debtsWindow, report: reportWindow }[finWindow]();
+}
+/* ===== تقرير الشهر وملف Excel: للمالك ===== */
+let report = null, reportMonth = '', exportFile = null;
+const monthName = first => new Date(first + 'T12:00').toLocaleDateString(LANG === 'ar' ? 'ar-JO-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric' });
+function openReport() { reportMonth = shopToday().slice(0, 8) + '01'; loadReport(); }
+async function loadReport() {
+  report = exportFile = null; const month = reportMonth;
+  const { data, error } = await db.rpc('month_report', { first_day: month });
+  if (month !== reportMonth) return;
+  if (error) return fail('fail_finance', error);
+  report = data; if (finWindow === 'report') drawFinance();
+}
+function moveReport(by) { const [y, m] = reportMonth.split('-').map(Number); reportMonth = new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 10); report = null; drawFinance(); loadReport(); }
+function reportWindow() {
+  const now = reportMonth.slice(0, 7) === shopToday().slice(0, 7);
+  const head = `<div class="month"><button class="alt" aria-label="${t('month_before')}" onclick="moveReport(-1)">‹</button><b>${monthName(reportMonth)}</b><button class="alt" aria-label="${t('month_after')}" ${now ? 'disabled' : ''} onclick="moveReport(1)">›</button></div>`;
+  if (!report) return head + `<p class="hint">${t('loading')}</p>`;
+  const r = report, got = round(+r.cash + +r.cliq), spent = sum(Object.values(r.expenses)), net = round(got - spent);
+  const change = +r.before > 0 ? Math.round((r.sales - r.before) / r.before * 100) : null;
+  return head + `<div class="panel big"><span>${t('report_net')}</span><b dir="auto">${money(net)}</b><small>${t('report_net_hint')}</small></div>
+    <div class="panel">${finRow(t('report_orders'), String(r.orders))}${finRow(t('report_sales'), money(+r.sales))}${change === null ? '' : finRow(t('report_change'), `${change > 0 ? '+' : ''}${change}%`)}${finRow(t('report_unpaid'), money(+r.unpaid))}${r.cancelled ? finRow(t('report_cancelled'), String(r.cancelled)) : ''}</div>
+    <div class="panel"><small>${t('report_got')}</small>${finRow(t('cash'), money(+r.cash))}${finRow(t('cliq'), money(+r.cliq))}${finRow(t('total'), money(got), 'total')}</div>
+    ${Object.keys(r.sections).length ? `<div class="panel"><small>${t('report_sections')}</small>${Object.entries(r.sections).sort((a, b) => b[1] - a[1]).map(([c, v]) => finRow(CATEGORIES[c] ? catName(c) : t('cat_other'), money(+v))).join('')}</div>` : ''}
+    ${spent ? `<div class="panel"><small>${t('win_expenses')}</small>${Object.entries(r.expenses).sort((a, b) => b[1] - a[1]).map(([c, v]) => finRow(t('exp_' + c), money(+v))).join('')}${finRow(t('total'), money(spent), 'total')}</div>` : ''}
+    ${r.people.length > 1 ? `<div class="panel"><small>${t('report_people')}</small>${r.people.map(p => finRow(p.me ? t('you') : esc(personName(p.name) || t('unknown_person')), `${p.orders} · ${money(+p.sales)}`)).join('')}</div>` : ''}
+    <a class="wa" target="_blank" rel="noopener" href="${esc('https://wa.me/?text=' + encodeURIComponent(reportText(r, got, spent, net)))}">${t('report_share')}</a>
+    ${exportFile ? `<a class="wa mail" href="${exportFile.url}" download="${exportFile.name}" onclick="return saveExport(event)">⬇️ ${t('export_save', { n: exportFile.count })}</a>` : `<button class="alt" onclick="makeExport(this)">📄 ${t('export_make')}</button>`}
+    <p class="hint">${t('export_hint')}</p>`;
+}
+const reportText = (r, got, spent, net) => inArabic(() => [shop.shops.name, `${t('win_report')}: ${monthName(reportMonth)}`, `${t('report_orders')}: ${r.orders}`, `${t('report_sales')}: ${money(+r.sales)}`, `${t('report_got')}: ${money(got)}`, `${t('win_expenses')}: ${money(spent)}`, `${t('report_net')}: ${money(net)}`, `${t('report_unpaid')}: ${money(+r.unpaid)}`].join('\n'));
+/* ملف xlsx بسيط: ملفات XML داخل zip بلا ضغط. النصوص نصوص، فلا تتحول إلى معادلات ولا يضيع صفر الهاتف */
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc32 = bytes => { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], index = [];
+  let at = 0, indexSize = 0;
+  const bytes = fields => { const out = []; for (const [size, v] of fields) for (let i = 0; i < size; i++) out.push(Math.floor(v / 2 ** (8 * i)) & 255); return new Uint8Array(out); };
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text);
+    const common = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 0x21], [4, crc32(d)], [4, d.length], [4, d.length], [2, n.length], [2, 0]];
+    const head = bytes([[4, 0x04034b50], ...common]);
+    parts.push(head, n, d);
+    const entry = bytes([[4, 0x02014b50], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]);
+    index.push(entry, n); indexSize += entry.length + n.length;
+    at += head.length + n.length + d.length;
+  }
+  return [...parts, ...index, bytes([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, indexSize], [4, at], [2, 0]])];
+}
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function sheetFile(rows, widths) {
+  const ns = 'http://schemas.openxmlformats.org/', x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const text = v => String(v ?? '').replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const cell = (v, bold) => typeof v === 'number' ? `<c><v>${v}</v></c>` : `<c t="inlineStr"${bold ? ' s="1"' : ''}><is><t xml:space="preserve">${text(v)}</t></is></c>`;
+  return new Blob(zip([
+    ['[Content_Types].xml', `${x}<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${XLSX}.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels', `${x}<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="r1" Type="${ns}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${x}<workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${ns}officeDocument/2006/relationships"><sheets><sheet name="${text(t('orders_sheet'))}" sheetId="1" r:id="r1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${x}<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="r1" Type="${ns}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Type="${ns}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `${x}<styleSheet xmlns="${ns}spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ['xl/worksheets/sheet1.xml', `${x}<worksheet xmlns="${ns}spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${LANG === 'ar' ? ' rightToLeft="1"' : ''}/></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((row, i) => `<row>${row.map(v => cell(v, !i)).join('')}</row>`).join('')}</sheetData></worksheet>`]
+  ]), { type: XLSX });
+}
+async function makeExport(btn) {
+  btn.disabled = true; say(t('export_working'));
+  const [y, m] = reportMonth.split('-').map(Number), next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10), month = reportMonth;
+  const at = d => new Date(d + 'T00:00:00' + REGION.utcOffset).toISOString(), rows = [];
+  try {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from('orders').select('number, created_at, customer_name, customer_phone, plate, items, discount, total, paid, pay_method, status, due_date').eq('shop_id', shop.shop_id).gte('created_at', at(month)).lt('created_at', at(next)).order('id').range(from, from + 999);
+      if (error) { btn.disabled = false; return fail('fail_orders', error); }
+      rows.push(...data);
+      if (data.length < 1000) break;
+    }
+    const head = ['order_word', 'expense_date', 'customer_name', 'phone_label', 'plate', 'items_label', 'discount', 'total', 'paid_label', 'remaining', 'pay_method', 'status_word'].map(k => t(k));
+    const lines = rows.map(o => [o.number, dateIn(o.created_at), realName(o), o.customer_phone && localPhone(intl(o.customer_phone)), o.plate, o.items.map(itemLine).join(' + '), +o.discount, +o.total, +o.paid, o.status === 'cancelled' ? 0 : round(o.total - o.paid), +o.paid > 0 ? t(o.pay_method) : '', t('status_' + o.status)]);
+    const blob = sheetFile([head, ...lines], [10, 12, 20, 14, 12, 45, 9, 10, 10, 10, 13, 12]);
+    if (exportFile) URL.revokeObjectURL(exportFile.url);
+    exportFile = { url: URL.createObjectURL(blob), blob, name: `mahalli-${month.slice(0, 7)}.xlsx`, count: rows.length };
+    say(t('export_ready')); drawFinance();
+  } catch (e) { btn.disabled = false; say(t('offline')); }
+}
+// على الهاتف نفتح قائمة المشاركة (واتساب، البريد، الملفات)، وعلى الكمبيوتر تنزيل عادي
+function saveExport(event) {
+  const file = new File([exportFile.blob], exportFile.name, { type: XLSX });
+  if (!matchMedia('(pointer: coarse)').matches || !navigator.canShare?.({ files: [file] })) return true;
+  event.preventDefault(); navigator.share({ files: [file] }).catch(() => {});
+  return false;
 }
 function boxWindow() {
   const name = t('period_' + period);
@@ -1301,15 +1438,16 @@ function settings() {
       <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
       <button onclick="saveSettings(this)">${t('save')}</button>`,
-    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
+    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
     password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
       <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
       <button onclick="savePassword(this)">${t('save')}</button>`
   };
-  const titles = { sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
+  const titles = { fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
     : `<h2>${t('nav_settings')}</h2>` + (owner ? menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
       + menuButton('🧺', t('sections_title'), sectionsOf(catalog).map(catName).join(LANG === 'ar' ? '، ' : ', '), "picks=null;openSettings('sections')")
+      + menuButton('⚡', t('fees_title'), t('fees_note'), "openSettings('fees')")
       + menuButton('🧾', t('msg_receipt'), t('msg_receipt_note'), "openSettings('receipt')")
       + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
       + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
@@ -1895,7 +2033,7 @@ let updateChecked = Date.now();
 const reloadApp = () => location.replace(appUrl + '?r=' + Date.now());
 // لا نعيد التحميل وحدنا إلا إذا لم يكن المستخدم في منتصف عمل
 const idle = () => !$('auth').hidden ? [...document.querySelectorAll('#auth input')].every(el => !el.value)
-  : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'cplate', 'note', 'disc', 'paid'].some(id => $(id).value);
+  : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'cplate', 'note', 'disc', 'paid', 'address'].some(id => $(id).value);
 async function checkUpdate() {
   if (document.hidden || Date.now() - updateChecked < 60000) return;
   updateChecked = Date.now();

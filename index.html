@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="44">
+<meta name="app-version" content="45">
 <meta name="theme-color" content="#0e7490">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/foam-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=44" rel="stylesheet">
+<link href="css/style.css?v=45" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -86,6 +86,7 @@
       <div class="tabs" id="tabs"></div>
       <div id="items"></div>
       <div id="tags" class="chips" role="group"></div>
+      <div id="visitbox" class="panel form" hidden><label><span data-t="address"></span><input id="address" maxlength="500" data-ph="address_hint" autocomplete="off"></label><label><span data-t="visit_time"></span><select id="visittime"></select></label></div>
       <input id="note" maxlength="300" data-ph="note_input">
       <div id="newphotos" class="photos"></div>
     </div>
@@ -122,7 +123,7 @@
 <button id="update" type="button" data-t="update_ready" hidden></button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=44"></script>
-<script src="js/app.js?v=44"></script>
+<script src="js/strings.js?v=45"></script>
+<script src="js/app.js?v=45"></script>
 </body>
 </html>
