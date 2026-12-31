@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '38';
+const STRINGS_VERSION = '39';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -526,6 +526,12 @@ const STRINGS = {
     confirm_log_delete: "حذف هذا الدوام من السجل؟",
     note_in: "{name} وصل المحل",
     note_out: "{name} غادر المحل",
+    svc_wash: "غسيل وكوي",
+    svc_iron: "كوي فقط",
+    svc_dry: "دراي كلين",
+    svc_hint: "لكل قطعة ثلاثة أسعار. اترك الخانة فارغة إذا كنت لا تقدّم هذه الخدمة.",
+    sample_prices: "هذه أسعار تجريبية للتوضيح.",
+    set_prices: "اكتب أسعارك",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -1041,6 +1047,12 @@ const STRINGS = {
     confirm_log_delete: "Delete this entry?",
     note_in: "{name} arrived",
     note_out: "{name} left",
+    svc_wash: "Wash & iron",
+    svc_iron: "Iron only",
+    svc_dry: "Dry clean",
+    svc_hint: "Each item has three prices. Leave a box empty if you do not offer that service.",
+    sample_prices: "These are sample prices.",
+    set_prices: "Set your prices",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",
