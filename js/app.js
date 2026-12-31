@@ -1,4 +1,4 @@
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -110,7 +110,14 @@ const customerName = name => name === STRINGS.ar.erased_name ? t('erased_name') 
 
 /* ===== أدوات ===== */
 const $ = id => document.getElementById(id);
-const say = text => { $('msg').className = /✅/.test(text) ? 'good' : ''; return $('msg').textContent = text; }; // النجاح أخضر والخطأ أحمر
+// النجاح أخضر ويختفي بعد 5 ثوانٍ. الخطأ أحمر ويبقى 10 ثوانٍ ليُقرأ. "يجري الرفع" تبقى حتى تنتهي
+let sayTimer;
+function say(text) {
+  clearTimeout(sayTimer);
+  const good = /✅/.test(text);
+  $('msg').className = good ? 'good' : ''; $('msg').textContent = text;
+  if (text && text !== t('uploading')) sayTimer = setTimeout(() => say(''), good ? 5000 : 10000);
+}
 $('msg').onclick = () => say('');
 const fail = (key, error) => say(t(key, { reason: errText(error) }));
 const show = id => ($('logout').hidden = id === 'auth' || id === 'recover', document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
