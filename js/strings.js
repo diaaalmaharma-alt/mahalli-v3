@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '49';
+const STRINGS_VERSION = '50';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -222,7 +222,10 @@ const STRINGS = {
     confirm_remove: 'هل أنت متأكد من إزالة الموظف {email}؟',
     confirm_stop: 'هل أنت متأكد من إيقاف محل "{shop}" ({email})؟',
 
-    receipt: '{shop}\nإيصال الطلب رقم {id}\nالزبون: {name}\n{items}\nالمجموع: {total}\nالمدفوع: {paid}\nالمتبقي: {rest}\nموعد التسليم: {due}\nتابع طلبك من هنا: {link}',
+    receipt: '{shop}\nإيصال الطلب رقم {id}\nالزبون: {name}\n{items}\nالمجموع: {total}\nالمدفوع: {paid}\nالمتبقي: {rest}\nموعد التسليم: {due}\n\n👇 تابع طلبك من هنا:\n{link}',
+    tail_track: 'تابع طلبك من هنا:',
+    tail_points: 'طلبك ونقاطك وهداياك من هنا:',
+    receipt_points: 'في الرابط نفسه تجد نقاطك وهداياك.',
     ready_message: '{shop}: طلبكم رقم {id} جاهز للاستلام.',
     ready_rest: ' المبلغ المتبقي: {amount}',
     progress_message: '{shop}: طلبكم رقم {id} قيد العمل.',
@@ -948,7 +951,10 @@ const STRINGS = {
     confirm_deliver: "Deliver this order to the customer? (Order {id})",
     confirm_remove: "Remove the employee {email}?",
     confirm_stop: "Stop the shop \"{shop}\" ({email})?",
-    receipt: "{shop}\nReceipt for order {id}\nCustomer: {name}\n{items}\nTotal: {total}\nPaid: {paid}\nRemaining: {rest}\nDue date: {due}\nTrack your order: {link}",
+    receipt: "{shop}\nReceipt for order {id}\nCustomer: {name}\n{items}\nTotal: {total}\nPaid: {paid}\nRemaining: {rest}\nDue date: {due}\n\n👇 Track your order here:\n{link}",
+    tail_track: "Track your order here:",
+    tail_points: "Your order, points and gifts are here:",
+    receipt_points: "The same link shows your points and gifts.",
     ready_message: "{shop}: your order {id} is ready for pickup.",
     ready_rest: " Remaining amount: {amount}",
     progress_message: "{shop}: your order {id} is in progress.",

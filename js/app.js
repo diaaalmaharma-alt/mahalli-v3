@@ -1,4 +1,4 @@
-const APP_VERSION = '49';
+const APP_VERSION = '50';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -343,9 +343,10 @@ const wa = (phone, text) => 'https://wa.me/' + intl(phone) + '?text=' + encodeUR
 // رسالة عادية (SMS) لمن لا يستعمل واتساب. الصيغة ?& تعمل على آيفون وأندرويد
 const sms = (phone, text) => `sms:+${intl(phone)}?&body=${encodeURIComponent(text)}`;
 // remind: رقم طلب جاهز ينتظر صاحبه. إرسال الرسالة يُسجَّل تذكيراً
-const contactRow = (phone, text, remind = 0) => {
+// tail: سطر الرابط، لواتساب فقط حتى تبقى الرسالة العادية قصيرة
+const contactRow = (phone, text, remind = 0, tail = '') => {
   const tap = remind ? ` onclick="markReminded(${remind})"` : '';
-  return `<div class="contacts"><a href="tel:+${intl(phone)}">📞 ${t('call')}</a><a class="notify"${tap} target="_blank" rel="noopener" href="${esc(wa(phone, text))}">💬 ${t(remind ? 'remind' : 'whatsapp')}</a><a class="sms"${tap} href="${esc(sms(phone, text))}">✉️ ${t('sms')}</a></div>`;
+  return `<div class="contacts"><a href="tel:+${intl(phone)}">📞 ${t('call')}</a><a class="notify"${tap} target="_blank" rel="noopener" href="${esc(wa(phone, text + tail))}">💬 ${t(remind ? 'remind' : 'whatsapp')}</a><a class="sms"${tap} href="${esc(sms(phone, text))}">✉️ ${t('sms')}</a></div>`;
 };
 const itemLine = x => t('item_line', { name: lineName(x), qty: x.qty });
 // القطع التي تدخل المحل وتخرج منه (ملابس وسجاد). الطلبات القديمة لا تحفظ القسم، فنعرفه من اسم الصنف
@@ -374,9 +375,10 @@ const realName = o => o.plate && o.customer_name === o.plate ? '' : o.customer_n
 const whoIs = o => (o.plate ? `🚗 <bdi dir="ltr">${esc(o.plate)}</bdi> ` : '') + `<bdi>${esc(customerName(realName(o)))}</bdi>`;
 // صفحة عامة يرى فيها الزبون حالة طلبه، بلا اسمه ولا رقمه
 const trackLink = code => `${appUrl}t/#${code}`;
+const linkTail = o => inArabic(() => shop.shops.points_on ? `\n\n🎁 ${t('tail_points')}\n${trackLink(o.track)}` : isOpen(o) ? `\n\n👇 ${t('tail_track')}\n${trackLink(o.track)}` : '');
 const receiptLink = o => waCustomer(o.customer_phone, () => message('receipt', { shop: shop.shops.name, id: o.number, name: o.customer_name,
   items: [o.plate && t('plate_line', { plate: o.plate }), ...o.items.map(itemLine), piecesLine(o.items)].filter(Boolean).join('\n'), total: money(+o.total), paid: money(+o.paid),
-  rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-', link: trackLink(o.track) }));
+  rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-', link: trackLink(o.track) + (shop.shops.points_on ? `\n🎁 ${t('receipt_points')}` : '') }));
 // إيصال مختصر للرسالة العادية: الرسالة العربية الطويلة تُحسب عدة رسائل
 const receiptSms = o => sms(o.customer_phone, inArabic(() => t('receipt_sms', { shop: shop.shops.name, id: o.number, total: money(+o.total), rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' })));
 function translatePage() {
@@ -1227,7 +1229,7 @@ function card(o) {
     ${visitView(o)}
     ${notesView(o)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
-    ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0)}
+    ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0, linkTail(o))}
     ${o.status === 'delivered' && o.customer_phone && shop.shops.review_url ? `<a class="review" target="_blank" rel="noopener" href="${esc(waCustomer(o.customer_phone, () => t('review_message', { shop: shop.shops.name, link: shop.shops.review_url })))}">⭐ ${t('review_ask')}</a>` : ''}
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
