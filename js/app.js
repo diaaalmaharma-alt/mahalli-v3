@@ -1,4 +1,4 @@
-const APP_VERSION = '53';
+const APP_VERSION = '54';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -1471,9 +1471,12 @@ function drawFinance() {
   if (!fin) return;
   const tile = (name, icon, value) => `<button class="tile" onclick="openWindow('${name}')"><span>${icon} ${t('win_' + name)}</span><b>${value}</b></button>`;
   $('financeview').innerHTML = !finWindow
-    ? periodTabs()
+    ? periodTabs() + collectedPanel()
+      + (!can('recordMoney') ? '' : `<div class="pay"><button onclick="openWindow('expenses');openForm('expense')">+ ${t('new_expense_short')}</button><button class="alt" onclick="openWindow('box');openForm('${fin.box === null ? 'opening' : 'count'}')">${t(fin.box === null ? 'box_unset' : 'count_box')}</button></div>`)
+      + `<div class="tiles">${tile('box', '💵', fin.box === null ? '—' : money(+fin.box))}${tile('debts', '⏳', money(debtsTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('revenue', '📈', money(revenueTotal()))}</div>`
       + `<div class="stats"><span>${t('fin_today_orders')}: <b>${fin.today_orders}</b></span><span class="${fin.late ? 'bad' : ''}">${t('fin_late')}: <b>${fin.late}</b></span></div>`
-      + `<div class="tiles">${tile('box', '💵', fin.box === null ? t('box_unset') : money(+fin.box))}${tile('revenue', '📈', money(revenueTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('debts', '⏳', money(debtsTotal()))}</div>` + menuButton('📊', t('win_report'), t('report_note'), "openWindow('report')")
+      + menuButton('📊', t('win_report'), t('report_note'), "openWindow('report')")
+      + (period === 'today' ? `<a class="wa" target="_blank" rel="noopener" href="${esc('https://wa.me/?text=' + encodeURIComponent(dayText()))}">${t('day_send')}</a>` : '')
     : `${winHead(t('win_' + finWindow), 'openWindow(null)')}`
       + (finWindow === 'debts' || finWindow === 'report' ? '' : periodTabs())
       + { box: boxWindow, revenue: revenueWindow, expenses: expensesWindow, debts: debtsWindow, report: reportWindow }[finWindow]();
@@ -1565,19 +1568,56 @@ function saveExport(event) {
   event.preventDefault(); navigator.share({ files: [file] }).catch(() => {});
   return false;
 }
+// ما قُبض فعلاً، لا قيمة الطلبات. ومعه الصافي بعد المصاريف
+const collected = () => round(+fin.cash_in + +fin.cliq_in);
+function collectedPanel() {
+  const spent = expensesTotal();
+  return `<div class="panel big"><span>${t('collected_' + period)}</span><b dir="auto">${money(collected())}</b><small>${t('cash')} ${money(+fin.cash_in)} · ${t('cliq')} ${money(+fin.cliq_in)}</small>${spent ? `<small class="after">${t('after_expenses', { amount: money(round(collected() - spent)) })}</small>` : ''}</div>`;
+}
+const dayText = () => inArabic(() => [shop.shops.name, `${t('day_title')} ${dmy(shopToday())}`, `${t('fin_today_orders')}: ${fin.today_orders}`, `${t('collected_today')}: ${money(collected())} (${t('cash')} ${money(+fin.cash_in)}، ${t('cliq')} ${money(+fin.cliq_in)})`,
+  `${t('win_expenses')}: ${money(expensesTotal())}`, fin.box === null ? '' : `${t('box_now')}: ${money(+fin.box)}`, `${t('win_debts')}: ${money(debtsTotal())}`].filter(Boolean).join('\n'));
+/* عدّ الصندوق: يكتب المالك ما في الدرج، فنقارنه بحساب التطبيق ونبدأ من العدد الجديد */
+const COUNT_NOTE = /^#count:(-?[\d.]+)$/;
+const gapText = gap => gap === 0 ? t('count_equal') : t(gap < 0 ? 'count_less' : 'count_more', { amount: money(Math.abs(gap)) });
+const countGap = () => finForm.amount === '' ? null : round(+finForm.amount - fin.box);
+function showGap() { const gap = countGap(), el = $('gap'); el.hidden = gap === null; el.className = gap === 0 ? 'good' : 'bad'; el.textContent = gap === null ? '' : gapText(gap); }
+function countForm() {
+  return `<div class="panel form"><b>${t('count_box')}</b><small>${t('count_hint')}</small>${finRow(t('count_expected'), money(+fin.box))}
+    <label>${t('count_actual')}<input id="counted" type="number" min="0" step="0.05" inputmode="decimal" value="${esc(finForm.amount)}" oninput="finForm.amount=this.value;showGap()"></label><b id="gap" hidden></b>
+    <div class="pay"><button id="finsave" onclick="saveCount()">${t('save')}</button><button class="alt" onclick="closeForm()">${t('cancel')}</button></div></div>`;
+}
+async function saveCount() {
+  const amount = round(+finForm.amount), shown = +fin.box;
+  say('');
+  if (finForm.amount === '' || !(amount >= 0)) return say(t('need_amount'));
+  $('finsave').disabled = true;
+  try {
+    // ربما قبض موظف مبلغاً والشاشة مفتوحة
+    const now = await db.rpc('finance', { period });
+    if (now.error) { $('finsave').disabled = false; return fail('fail_finance', now.error); }
+    if (+now.data.box !== shown) { fin = now.data; drawFinance(); showGap(); return say(t('count_changed')); }
+    const gap = round(amount - shown), { error } = await db.from('drawer_moves').insert({ shop_id: shop.shop_id, kind: 'opening', amount, note: `#count:${gap}` });
+    if (error) { $('finsave').disabled = false; return fail('fail_save_change', error); }
+    finForm = null; await finance(); say(`${t('count_saved')} ${gapText(gap)}`);
+  } catch (e) { if ($('finsave')) $('finsave').disabled = false; say(t('offline')); }
+}
+function moveRow(m) {
+  const count = COUNT_NOTE.exec(m.note);
+  return finRow(`${t(count ? 'kind_count' : 'kind_' + m.kind)} · ${new Date(m.created_at).toLocaleDateString('en-GB')}${count ? ' · ' + gapText(+count[1]) : m.note ? ' · ' + esc(m.note) : ''}`, money(+m.amount));
+}
 function boxWindow() {
   const name = t('period_' + period);
   const cash = round(+fin.cash_in + +fin.deposits - +fin.withdrawals - +fin.cash_expenses);
   const unset = fin.box === null;
   return `<div class="panel big"><span>${t('box_now')}</span><b>${unset ? '—' : money(+fin.box)}</b></div>`
     + (unset ? `<p class="hint">${t('box_unset_hint')}</p>` : '')
-    + (!can('recordMoney') ? '' : finForm ? moneyForm()
+    + (!can('recordMoney') ? '' : finForm ? finForm.type === 'count' && !unset ? countForm() : moneyForm()
       : unset ? `<button onclick="openForm('opening')">${t('box_unset')}</button>`
-        : `<div class="pay"><button onclick="openForm('deposit')">${t('move_deposit')}</button><button class="alt" onclick="openForm('withdraw')">${t('move_withdraw')}</button></div>`)
+        : `<button onclick="openForm('count')">${t('count_box')}</button><div class="pay"><button class="alt" onclick="openForm('deposit')">${t('move_deposit')}</button><button class="alt" onclick="openForm('withdraw')">${t('move_withdraw')}</button></div>`)
     + `<div class="panel"><small>${t('box_movement', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cash_in))}${finRow(t('deposits'), money(+fin.deposits))}${finRow(t('withdrawals'), money(-fin.withdrawals))}${finRow(t('expenses_row'), money(-fin.cash_expenses))}${finRow(t('net'), money(cash), 'total')}</div>`
     + `<div class="panel"><small>${t('box_cliq', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cliq_in))}${finRow(t('expenses_row'), money(-fin.cliq_expenses))}${finRow(t('net'), money(round(fin.cliq_in - fin.cliq_expenses)), 'total')}</div>`
     + peoplePanel()
-    + (finMoves.length ? `<div class="panel"><small>${t('moves_log')}</small>${finMoves.map(m => finRow(`${t('kind_' + m.kind)} · ${new Date(m.created_at).toLocaleDateString('en-GB')}${m.note ? ' · ' + esc(m.note) : ''}`, money(+m.amount))).join('')}</div>` : '')
+    + (finMoves.length ? `<div class="panel"><small>${t('moves_log')}</small>${finMoves.map(moveRow).join('')}</div>` : '')
     + (unset || finForm || !can('recordMoney') ? '' : `<button class="link" onclick="openForm('opening')">${t('move_opening')}</button>`);
 }
 // سطر لكل شخص: النقد وكليك (الترجيعات مطروحة)
