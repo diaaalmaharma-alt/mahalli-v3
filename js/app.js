@@ -1,4 +1,4 @@
-const APP_VERSION = '51';
+const APP_VERSION = '52';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -86,7 +86,7 @@ function acceptRequest(id) {
   if (bill().items.length && !confirm(t('request_replace'))) return;
   fromRequest = q; qty = {}; carpets = {}; newTags = new Set(q.address ? ['delivery'] : []);
   if (sectionsOf(catalog).includes(q.section)) cat = q.section;
-  ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = '');
+  ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = ''); payMode = 'none'; moreOpen = false;
   $('cname').value = q.name; $('cphone').value = localPhone(intl(q.phone)); $('address').value = q.address; $('note').value = q.note;
   drawTags(); view('new'); clearCustomer(); draw();
   if (q.wanted && q.wanted >= day()) { dueChanged = true; setDue(q.wanted); }
@@ -610,6 +610,23 @@ function addCustom() {
   if (!(l > 0 && w > 0)) return say(t('need_carpet_size'));
   say(''); addCarpet(l, w);
 }
+// الدفع عند التسجيل: لم يدفع، أو دفع كامل المبلغ، أو عربون يُكتب
+let payMode = 'none', moreOpen = false;
+function setPayMode(mode) { payMode = mode; if (mode !== 'part') $('paid').value = ''; drawPay(); totals(); if (mode === 'part') $('paid').focus(); }
+function drawPay() {
+  $('paymode').innerHTML = ['none', 'full', 'part'].map(k => `<button type="button" class="${k === payMode ? 'on' : ''}" aria-pressed="${k === payMode}" onclick="setPayMode('${k}')">${t('paymode_' + k)}</button>`).join('');
+  $('paidbox').hidden = payMode !== 'part'; $('methodbox').hidden = payMode === 'none';
+  $('methodbox').className = payMode === 'full' ? 'full' : '';
+}
+// تفاصيل قليلة الاستعمال: مطوية، وتبقى مفتوحة ما دام فيها شيء مكتوب
+const moreUsed = () => !!$('note').value || (!gift && !!$('disc').value) || MORE_TAGS.some(k => newTags.has(k));
+function toggleMore() { moreOpen = $('more').hidden; drawMore(true); }
+function drawMore(asked) {
+  const open = moreOpen || (!asked && moreUsed());
+  if (!asked && open) moreOpen = true;
+  $('more').hidden = !open; $('moretoggle').setAttribute('aria-expanded', open);
+  $('moretoggle').textContent = t(open ? 'more_hide' : 'more_show');
+}
 function bill() {
   const items = catalog.items.flatMap((x, i) => servicesOf(x).map(k => ({ ...itemLineOf(x, k), qty: qty[qtyKey(i, k)] || 0 }))).filter(x => x.qty > 0)
     .concat(Object.values(carpets).map(c => ({ name: savedCarpet(c.l, c.w), cat: CARPETS, price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })));
@@ -619,14 +636,14 @@ function bill() {
   const sub = round(items.reduce((a, x) => a + round(x.price * x.qty), 0));
   const discount = Math.min(sub, Math.max(0, round(+$('disc').value || 0)));
   const total = round(sub - discount);
-  const paid = Math.min(total, Math.max(0, round(+$('paid').value || 0)));
+  const paid = payMode === 'full' ? total : payMode === 'part' ? Math.min(total, Math.max(0, round(+$('paid').value || 0))) : 0;
   return { items, discount, total, paid };
 }
 function totals() {
   const b = bill();
   $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${esc(itemLine(x))} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="${t('decrease')}" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
     + (b.discount ? `<div class="sum"><span>${t('discount')}</span><span>${money(b.discount)}</span></div>` : '')
-    + (b.paid ? `<div class="sum"><span>${t('remaining')}</span><span>${money(round(b.total - b.paid))}</span></div>` : '');
+    + (!b.paid ? '' : b.paid >= b.total ? `<div class="sum"><span>✅ ${t('paid_all')}</span></div>` : `<div class="sum"><span>${t('remaining')}</span><span>${money(round(b.total - b.paid))}</span></div>`);
   if (piecesLine(b.items)) $('lines').innerHTML += `<div class="sum"><b>${piecesLine(b.items)}</b></div>`;
   $('total').textContent = money(b.total);
   $('bill').hidden = !b.items.length;
@@ -711,6 +728,12 @@ function drawStarter() {
     done ? `<span class="done">✅ ${t(key)}</span>` : `<button type="button" class="step-go" onclick="${go}">◻️ ${t(key)}</button>`).join('')}</div>`;
   if (on) $('sample').hidden = true; // البطاقة تذكّر بالأسعار، فلا داعي للتنبيه الثاني
 }
+// لمسة على الكرت تضيف قطعة. العدّاد يظهر للأصناف المختارة فقط
+function itemCard(icon, name, price, n, plus, minus, type) {
+  const top = `<i aria-hidden="true">${icon}</i>${name}<small>${money(price)}</small>`;
+  return n > 0 ? `<div class="item on"><span>${top}</span><span class="qty"><button type="button" aria-label="${t('add_plain')}" onclick="${plus}">+</button>${type ? `<input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${n}" onchange="${type}">` : `<b>${n}</b>`}<button type="button" class="alt" aria-label="${t('decrease')}" onclick="${minus}">−</button></span></div>`
+    : `<div class="item"><button type="button" class="pick" onclick="${plus}">${top}</button></div>`;
+}
 function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
 function draw() {
   const sections = sectionsOf(catalog);
@@ -725,11 +748,12 @@ function draw() {
   $('items').innerHTML = (services.length > 1 ? `<div class="tabs service" style="grid-template-columns:repeat(${services.length},1fr)">${services.map(k => `<button type="button" class="${k === service ? 'on' : ''}" onclick="service='${k}';draw()">${t('svc_' + k)}${picked(k) ? `<b class="count">${picked(k)}</b>` : ''}</button>`).join('')}</div>` : '')
     + catalog.items.map((x, i) => {
       const price = priceFor(x, cat === CLOTHES ? service : 'wash'), key = qtyKey(i, cat === CLOTHES ? service : 'wash');
-      return x.cat !== cat || !(price > 0) ? '' : `<div class="item"><span><i aria-hidden="true">${itemIcon(x.name, x.cat)}</i>${esc(itemName(x.name))}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty('${key}',(qty['${key}']||0)+1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${qty[key] || 0}" onchange="setQty('${key}',this.value)"><button class="alt" onclick="setQty('${key}',(qty['${key}']||0)-1)">−</button></span></div>`;
+      if (x.cat !== cat || !(price > 0)) return '';
+      return itemCard(itemIcon(x.name, x.cat), esc(itemName(x.name)), price, qty[key] || 0, `setQty('${key}',(qty['${key}']||0)+1)`, `setQty('${key}',(qty['${key}']||0)-1)`, `setQty('${key}',this.value)`);
     }).join('');
   if (cat !== CARPETS && shop && can('editPrices')) $('items').innerHTML += `<button type="button" class="add-card" onclick="addFromOrder()"><i>+</i>${t(cat === CLOTHES ? 'add_piece' : 'add_service')}</button>`;
   if (cat === CLOTHES && !catalog.items.some(x => x.cat === CLOTHES && priceFor(x, service) > 0)) $('items').innerHTML += `<div class="panel empty"><span>${t('no_svc_price', { service: t('svc_' + service) })}</span>${shop && can('editPrices') ? `<button type="button" onclick="openPriceList('${service}')">${t('write_prices')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
-  if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span><i aria-hidden="true">${CARPET_ICON}</i>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">${t('add')}</button></span></div>`).join('')
+  if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => itemCard(CARPET_ICON, carpetName(l, w), round(l * w * catalog.rate), carpets[l + 'x' + w]?.qty || 0, `addCarpet(${l},${w})`, `addCarpet(${l},${w},-1)`)).join('')
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
   drawSetup();
   totals();
@@ -784,7 +808,7 @@ $('save').onclick = async () => {
       $('label').hidden = !$('label').innerHTML;
       gift = null; clearPoints(); finishRequest(phone);
       shop.shops.last_order_number = data.number;
-      qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = '');
+      qty = {}; carpets = {}; newTags.clear(); payMode = 'none'; moreOpen = false; ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = ''); drawTags();
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
       if (queue.length) say(t('uploading'));
@@ -874,11 +898,13 @@ function pickCar(i) {
 /* ===== ملاحظات الطلب ===== */
 // تُحفظ الرموز في قاعدة البيانات، والتسمية من ملف النصوص
 const TAGS = ['urgent', 'delivery', 'packing', 'stain'];
-const tagButtons = (chosen, action) => TAGS.map(k => `<button type="button" class="chip${chosen.has(k) ? ' on' : ''}" aria-pressed="${chosen.has(k)}" onclick="${action}('${k}')">${t('tag_' + k)}</button>`).join('');
+const MORE_TAGS = ['packing', 'stain'], MAIN_TAGS = ['urgent', 'delivery'];
+const tagButtons = (chosen, action, keys = TAGS) => keys.map(k => `<button type="button" class="chip${chosen.has(k) ? ' on' : ''}" aria-pressed="${chosen.has(k)}" onclick="${action}('${k}')">${t('tag_' + k)}</button>`).join('');
 const flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
 let newTags = new Set(), editing = null; // editing: الطلب المفتوح لتعديل ملاحظاته
 function drawTags() {
-  $('tags').innerHTML = tagButtons(newTags, 'toggleNewTag');
+  $('tags').innerHTML = tagButtons(newTags, 'toggleNewTag', MAIN_TAGS); $('moretags').innerHTML = tagButtons(newTags, 'toggleNewTag', MORE_TAGS);
+  drawMore(); drawPay();
   $('visitbox').hidden = !newTags.has('delivery');
   $('visittime').innerHTML = timeOptions($('visittime').value);
 }

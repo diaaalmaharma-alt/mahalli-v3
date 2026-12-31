@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '51';
+const STRINGS_VERSION = '52';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -746,6 +746,13 @@ const STRINGS = {
     step_prices: "اكتب أسعارك",
     step_order: "سجّل أول طلب",
     step_push: "شغّل إشعارات هاتفك",
+    paymode_none: "لم يدفع",
+    paymode_full: "دفع كامل",
+    paymode_part: "عربون",
+    payment: "الدفع",
+    more_show: "+ تفاصيل إضافية (خصم، ملاحظة، تغليف)",
+    more_hide: "− إخفاء التفاصيل",
+    paid_all: 'مدفوع بالكامل',
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -1481,6 +1488,13 @@ const STRINGS = {
     step_prices: "Set your prices",
     step_order: "Take your first order",
     step_push: "Turn on phone notifications",
+    paymode_none: "Not paid",
+    paymode_full: "Paid in full",
+    paymode_part: "Deposit",
+    payment: "Payment",
+    more_show: "+ More details (discount, note, packing)",
+    more_hide: "− Hide details",
+    paid_all: "Paid in full",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",
