@@ -1,4 +1,4 @@
-const APP_VERSION = '40';
+const APP_VERSION = '41';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -62,10 +62,12 @@ async function copyCliq() {
 const CARPETS = 'سجاد';
 const CATEGORIES = { 'ملابس': 'cat_clothes', [CARPETS]: 'cat_carpets', 'كنب': 'cat_sofas', 'سيارات': 'cat_cars' };
 const catName = id => t(CATEGORIES[id]);
+// أقسام المحل: يختارها المالك، وإلا كلها
+const sectionsOf = c => { const chosen = Object.keys(CATEGORIES).filter(k => (c.sections || Object.keys(CATEGORIES)).includes(k)); return chosen.length ? chosen : Object.keys(CATEGORIES); };
 // رسوم صغيرة للأصناف: حسب الاسم، وإلا حسب القسم. لا يوجد رمز جاهز للسجاد فرسمناه
 const CARPET_ICON = '<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 1v22M29 1v22" stroke="#f59e0b" stroke-width="3" stroke-dasharray="1.5 1.5"/><rect x="5" y="2" width="22" height="20" rx="1" fill="#be123c"/><rect x="8" y="5" width="16" height="14" fill="none" stroke="#fde68a" stroke-width="1.5"/><path d="M16 7l5 5-5 5-5-5z" fill="#fde68a"/></svg>';
 const CAT_ICONS = { 'ملابس': '👔', [CARPETS]: CARPET_ICON, 'كنب': '🛋️', 'سيارات': '🚗' };
-const ITEM_ICONS = [[/بنطلون|بنطال|جينز/, '👖'], [/بدلة|جاكيت|معطف/, '🧥'], [/فستان|عباءة|عباية|ثوب/, '👗'], [/بلوزة|تيشيرت/, '👕'], [/حذاء|بوط/, '👟'],
+const ITEM_ICONS = [[/بنطلون|بنطال|جينز/, '👖'], [/بدلة|جاكيت|معطف/, '🧥'], [/فستان|عباءة|عباية|ثوب|جلباب|دشداشة|تنورة/, '👗'], [/بلوزة|تيشيرت/, '👕'], [/حذاء|بوط/, '👟'],
   [/حرام|بطانية|لحاف|شرشف|مخدة|فرشة/, '🛏️'], [/ستارة|برداية|ستائر/, '🪟'], [/دفع رباعي|جيب|باص/, '🚙'], [/VIP/i, '✨'], [/زيت|زيوت/, '🛢️'], [/دراي كلين سيارة|تنظيف داخلي/, '🧽']];
 /* خدمات الملابس: لكل خدمة سعر. السعر الأساسي price هو "غسيل وكوي"، و clean "غسيل فقط" */
 const CLOTHES = 'ملابس', SERVICES = ['wash', 'clean', 'iron', 'dry'], EXTRA = ['clean', 'iron', 'dry'];
@@ -80,9 +82,11 @@ const servicesOf = x => (x.cat === CLOTHES ? offered(catalog) : ['wash']).filter
 const itemIcon = (name, cat) => (ITEM_ICONS.find(([p]) => p.test(name)) || [])[1] || CAT_ICONS[cat] || '';
 // أسعار تجريبية للمحل الذي لم يحفظ أسعاره بعد
 const DEFAULTS = {
-items: [['قميص',0.75,'ملابس',0.4,1.5,0.5],['بنطلون',1,'ملابس',0.5,1.75,0.6],['بدلة',0,'ملابس',1.5,3],['عباءة',2,'ملابس',1,3,1.25],
+items: [// الملابس: غسيل وكوي، القسم، كوي فقط، دراي كلين، غسيل فقط. قريبة من أسعار معلنة لمغاسل في عمّان (كانون الأول 2026)
+    ['قميص',1,'ملابس',0.5,1.5,0.6],['بنطلون',1,'ملابس',0.5,1.5,0.6],['تيشيرت',1,'ملابس',0.5,1.5,0.6],['بدلة',0,'ملابس',2,3.5],['جاكيت',3,'ملابس',1.5,4],['دشداشة',2,'ملابس',1,3],
+    ['جلباب',3,'ملابس',1.5,4],['فستان',0,'ملابس',0,4],['عباءة',0,'ملابس',0,5],['معطف',4,'ملابس',2,5],['تنورة',1.5,'ملابس',0.75],['بطانية مفرد',0,'ملابس',0,0,3],['بطانية مزدوج',0,'ملابس',0,0,4],['لحاف',0,'ملابس',0,0,5],
     ['مقعد كنب',4,'كنب'],['كنبة ثلاثة مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
-    ['غسيل سيارة صغيرة',3,'سيارات'],['غسيل سيارة دفع رباعي',4,'سيارات'],['غسيل VIP',8,'سيارات'],['دراي كلين سيارة',25,'سيارات'],['تغيير زيت',15,'سيارات']].map(([name, price, cat, iron, dry, clean]) => ({ name, price, cat, ...(iron && { iron }), ...(dry && { dry }), ...(clean && { clean }) })),
+    ['غسيل سيارة صغيرة',4,'سيارات'],['غسيل سيارة دفع رباعي',5,'سيارات'],['غسيل VIP',8,'سيارات'],['دراي كلين سيارة',25,'سيارات'],['تغيير زيت',15,'سيارات']].map(([name, price, cat, iron, dry, clean]) => ({ name, price, cat, ...(iron && { iron }), ...(dry && { dry }), ...(clean && { clean }) })),
   rate: 1.25, // سعر متر السجاد
   sizes: [[2,3],[3,4],[4,4],[4,5]]
 };
@@ -111,7 +115,7 @@ function setLang(lang) { LANG = lang; TEXT_VARS.currency = currency(); }
 try { setLang(localStorage.getItem('lang') === 'en' ? 'en' : 'ar'); } catch (e) { setLang('ar'); }
 function inArabic(write) { const old = LANG; setLang('ar'); try { return write(); } finally { setLang(old); } }
 // أسماء الأصناف تُحفظ بالعربية. بالإنجليزية نعرض الاسم الذي كتبه المالك، أو ترجمة الأصناف الشائعة
-const ITEM_EN = { 'قميص': 'Shirt', 'بنطلون': 'Trousers', 'بنطال': 'Trousers', 'جينز': 'Jeans', 'بدلة': 'Suit', 'عباءة': 'Abaya', 'عباية': 'Abaya', 'فستان': 'Dress', 'ثوب': 'Thobe', 'دشداشة': 'Thobe', 'جاكيت': 'Jacket', 'معطف': 'Coat', 'بلوزة': 'Blouse', 'تيشيرت': 'T-shirt', 'تنورة': 'Skirt', 'حذاء': 'Shoes', 'بوط': 'Shoes', 'شماغ': 'Shemagh', 'ربطة عنق': 'Tie',
+const ITEM_EN = { 'قميص': 'Shirt', 'بنطلون': 'Trousers', 'بنطال': 'Trousers', 'جينز': 'Jeans', 'بدلة': 'Suit', 'عباءة': 'Abaya', 'عباية': 'Abaya', 'فستان': 'Dress', 'ثوب': 'Thobe', 'دشداشة': 'Thobe', 'جاكيت': 'Jacket', 'معطف': 'Coat', 'بلوزة': 'Blouse', 'تيشيرت': 'T-shirt', 'تنورة': 'Skirt', 'حذاء': 'Shoes', 'بوط': 'Shoes', 'شماغ': 'Shemagh', 'ربطة عنق': 'Tie', 'جلباب': 'Jilbab', 'بطانية مفرد': 'Single blanket', 'بطانية مزدوج': 'Double blanket',
   'حرام': 'Blanket', 'بطانية': 'Blanket', 'لحاف': 'Duvet', 'شرشف': 'Bed sheet', 'مخدة': 'Pillow', 'فرشة': 'Mattress', 'ستارة': 'Curtain', 'برداية': 'Curtain',
   'مقعد كنب': 'Sofa seat', 'كنبة ثلاثة مقاعد': '3-seat sofa', 'كنب زاوية': 'Corner sofa', 'غسيل سيارة صغيرة': 'Small car wash', 'غسيل سيارة دفع رباعي': 'SUV wash', 'غسيل VIP': 'VIP wash', 'دراي كلين سيارة': 'Car dry clean', 'تغيير زيت': 'Oil change' };
 const itemName = name => {
@@ -238,7 +242,7 @@ async function refresh() {
   if (prices.error) return fail('fail_prices', prices.error);
   const days = Math.round((Date.parse(until) - Date.parse(shopToday())) / 86400000);
   shop = { ...data, days, expired: days < 0 };
-  samplePrices = !prices.data;
+  samplePrices = !prices.data || !!prices.data.data.sample;
   useCatalog(prices.data ? prices.data.data : DEFAULTS);
   $('title').textContent = shop.shops.name;
   show('home');
@@ -283,7 +287,7 @@ function view(name) {
   if (name === 'staff') { $('codebox').hidden = true; closeLog(); staffList(); }
   if (name === 'settings') { settingsPage = null; settings(); }
   if (name === 'notes') openNotes();
-  if (name === 'prices') { draft = structuredClone(catalog); addingItem = false; editor(); }
+  if (name === 'prices') { draft = structuredClone(catalog); addingItem = renaming = false; justAdded = new Set(); editor(); }
 }
 
 $('lang').onclick = () => {
@@ -392,6 +396,8 @@ function useCatalog(c) {
   catalog = {
     items: c.items.map(x => ({ name: String(x.name), price: +x.price, cat: String(x.cat), ...(x.en && { en: String(x.en) }), ...Object.fromEntries(EXTRA.filter(k => +x[k] > 0).map(k => [k, +x[k]])) })),
     ...(Array.isArray(c.services) && { services: offered(c) }),
+    ...(Array.isArray(c.sections) && { sections: sectionsOf(c) }),
+    ...(c.sample && { sample: true }), // اختار أقسامه ولم يكتب أسعاره بعد
     rate: +c.rate,
     sizes: c.sizes.map(([l, w]) => [+l, +w])
   };
@@ -429,9 +435,47 @@ function totals() {
   $('bill').hidden = !b.items.length;
 }
 let samplePrices = false; // المحل لم يحفظ أسعاره بعد
+/* أقسام المحل وخدماته: تظهر للمحل الجديد أول مرة، وبعدها من الإعدادات */
+let picks = null;
+function sectionPicker(first) {
+  picks = picks || { sections: sectionsOf(catalog), services: offered(catalog) };
+  const chips = (kind, keys, name) => `<div class="chips">${keys.map(k => `<button type="button" class="chip big${picks[kind].includes(k) ? ' on' : ''}" aria-pressed="${picks[kind].includes(k)}" onclick="togglePick('${kind}','${k}')">${name(k)}</button>`).join('')}</div>`;
+  return `<b>${t('sections_question')}</b>${chips('sections', Object.keys(CATEGORIES), k => `${typeof CAT_ICONS[k] === 'string' && k !== CARPETS ? CAT_ICONS[k] + ' ' : ''}${catName(k)}`)}
+    ${picks.sections.includes(CLOTHES) ? `<b>${t('offered_title')}</b>${chips('services', SERVICES, k => t('svc_' + k))}` : ''}
+    <button type="button" onclick="savePicks(this)">${t(first ? 'next' : 'save')}</button>`;
+}
+function togglePick(kind, k) {
+  const now = picks[kind], order = kind === 'sections' ? Object.keys(CATEGORIES) : SERVICES;
+  if (now.includes(k) && now.length === 1) return say(t('need_one_pick'));
+  picks[kind] = order.filter(x => x === k ? !now.includes(k) : now.includes(x)); say('');
+  if (settingsPage === 'sections' && currentView === 'settings') settings(); else drawSetup();
+}
+async function savePicks(btn) {
+  btn.disabled = true; say('');
+  const kept = qty, keptCarpets = carpets;
+  const data = { ...structuredClone(catalog), sections: picks.sections, services: picks.services, ...(samplePrices && { sample: true }) };
+  try {
+    const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data, updated_at: new Date().toISOString() }).select('shop_id').single();
+    if (error) { btn.disabled = false; return fail('fail_save_change', error); }
+    picks = null; useCatalog(data); qty = kept; carpets = keptCarpets; draw();
+    if (currentView === 'settings') openSettings(null);
+    say(t('settings_saved'));
+  } catch (e) { btn.disabled = false; say(t('offline')); }
+}
+function drawSetup() {
+  const on = samplePrices && shop && can('editPrices');
+  $('sample').hidden = !on;
+  if (!on) return;
+  $('sample').className = catalog.sections ? 'note' : 'panel setup';
+  $('sample').innerHTML = catalog.sections ? `${t('sample_prices')} <button type="button" class="link" onclick="view('prices')">${t('set_prices')}</button>` : sectionPicker(true);
+}
 function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
 function draw() {
-  $('tabs').innerHTML = Object.keys(CATEGORIES).map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()"><i>${CAT_ICONS[c]}</i>${catName(c)}</button>`).join('');
+  const sections = sectionsOf(catalog);
+  if (!sections.includes(cat)) cat = sections[0];
+  $('tabs').hidden = sections.length < 2;
+  $('tabs').style.gridTemplateColumns = `repeat(${sections.length},1fr)`;
+  $('tabs').innerHTML = sections.map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}';draw()"><i>${CAT_ICONS[c]}</i>${catName(c)}</button>`).join('');
   const services = cat === CLOTHES ? offered(catalog) : ['wash'];
   if (!services.includes(service)) service = services[0];
   // كم قطعة اختيرت في كل خدمة، حتى لا تُنسى عند التنقل بينها
@@ -441,10 +485,10 @@ function draw() {
       const price = priceFor(x, cat === CLOTHES ? service : 'wash'), key = qtyKey(i, cat === CLOTHES ? service : 'wash');
       return x.cat !== cat || !(price > 0) ? '' : `<div class="item"><span><i aria-hidden="true">${itemIcon(x.name, x.cat)}</i>${esc(itemName(x.name))}<small>${money(price)}</small></span><span class="qty"><button onclick="setQty('${key}',(qty['${key}']||0)+1)">+</button><input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${qty[key] || 0}" onchange="setQty('${key}',this.value)"><button class="alt" onclick="setQty('${key}',(qty['${key}']||0)-1)">−</button></span></div>`;
     }).join('');
-  if (cat === CLOTHES && !catalog.items.some(x => x.cat === CLOTHES && priceFor(x, service) > 0)) $('items').innerHTML += `<div class="panel empty"><span>${t('no_svc_price', { service: t('svc_' + service) })}</span>${shop && can('editPrices') ? `<button type="button" onclick="priceCat=CLOTHES;priceSvc='${service}';view('prices')">${t('write_prices')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
+  if (cat === CLOTHES && !catalog.items.some(x => x.cat === CLOTHES && priceFor(x, service) > 0)) $('items').innerHTML += `<div class="panel empty"><span>${t('no_svc_price', { service: t('svc_' + service) })}</span>${shop && can('editPrices') ? `<button type="button" onclick="openPriceList('${service}')">${t('write_prices')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
   if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => `<div class="item"><span><i aria-hidden="true">${CARPET_ICON}</i>${carpetName(l, w)}<small>${money(round(l * w * catalog.rate))}</small></span><span class="qty"><button onclick="addCarpet(${l},${w})">${t('add')}</button></span></div>`).join('')
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
-  $('sample').hidden = !(samplePrices && shop && can('editPrices'));
+  drawSetup();
   totals();
 }
 $('disc').oninput = $('paid').oninput = totals;
@@ -803,7 +847,7 @@ function editBox(o) {
   if (!can('editOrder') || !isOpen(o)) return '';
   if (fixing?.id !== o.id) return `<button class="alt" onclick="askEdit(${o.id})">${t('edit_order')}</button>`;
   const group = (label, options) => options && `<optgroup label="${label}">${options}</optgroup>`;
-  const options = Object.keys(CATEGORIES).map(c => group(catName(c), c === CARPETS
+  const options = sectionsOf(catalog).map(c => group(catName(c), c === CARPETS
     ? catalog.sizes.map(([l, w], i) => `<option value="s${i}">${carpetName(l, w)} (${money(round(l * w * catalog.rate))})</option>`).join('') + `<option value="custom"${fixing.add ? ' selected' : ''}>${t('custom_size')}</option>`
     : catalog.items.map((x, i) => x.cat === c ? servicesOf(x).map(k => { const l = itemLineOf(x, k); return `<option value="i${i}:${k}">${esc(itemName(l.name))} · ${money(l.price)}</option>`; }).join('') : '').join(''))).join('');
   return `<div class="fix-box"><b>${t('edit_order')}</b>
@@ -944,59 +988,74 @@ async function change(id, patch, confirmed = false) {
 
 /* ===== الأسعار ===== */
 // أصناف شائعة ليست في قائمة المحل: لمسة تضيف الاسم، والمحل يكتب سعره
-const COMMON_CLOTHES = ['تيشيرت', 'جينز', 'بلوزة', 'تنورة', 'فستان', 'جاكيت', 'معطف', 'دشداشة', 'شماغ', 'ربطة عنق', 'بطانية', 'لحاف', 'شرشف', 'ستارة'];
-const suggestions = c => {
-  const missing = [...DEFAULTS.items.filter(x => x.cat === c).map(x => x.name), ...(c === CLOTHES ? COMMON_CLOTHES : [])].filter(name => !draft.items.some(y => y.name.trim() === name)).map(name => ({ name }));
-  return missing.length ? `<div class="chips">${missing.map(x => `<button type="button" class="chip" onclick="suggest('${x.name}')">+ ${esc(itemName(x.name))}</button>`).join('')}</div>` : '';
-};
-/* قائمة الأسعار: قسم واحد في كل مرة، وفي الملابس خدمة واحدة. كل سطر: الاسم والسعر */
-let showEnglish = false, priceCat = 'ملابس', priceSvc = 'wash', addingItem = false;
-function suggest(name) { draft.items.push({ name, price: 0, cat: priceCat }); addingItem = false; editor(); focusLast(); say(t('write_price', { name: itemName(name) })); }
-function addItem() { draft.items.push({ name: '', price: 0, cat: priceCat }); addingItem = false; editor(); focusLast(true); }
-function focusLast(name) { const rows = document.querySelectorAll('#editor .price-row'), row = rows[rows.length - 1]; row.scrollIntoView({ block: 'center' }); row.querySelector(name ? 'input' : 'input[type=number]').focus(); }
-function toggleService(k) {
-  const now = offered(draft);
-  if (now.includes(k) && now.length === 1) return;
-  draft.services = SERVICES.filter(x => x === k ? !now.includes(k) : now.includes(x)); editor();
+const COMMON_CLOTHES = ['جينز', 'بلوزة', 'شماغ', 'ربطة عنق', 'شرشف', 'ستارة', 'مخدة'];
+/* قائمة الأسعار: قسم واحد في كل مرة، وفي الملابس خدمة واحدة. تظهر القطع التي لها سعر في هذه الخدمة فقط */
+let showEnglish = false, priceCat = 'ملابس', priceSvc = 'wash', addingItem = false, renaming = false, justAdded = new Set();
+const priceKey = () => priceCat === CLOTHES && priceSvc !== 'wash' ? priceSvc : 'price';
+const shownInList = x => x.cat === priceCat && (priceCat !== CLOTHES || x[priceKey()] > 0 || justAdded.has(x));
+function openPriceList(service) { priceCat = CLOTHES; priceSvc = service; view('prices'); }
+function pricePage(change) { change(); addingItem = renaming = false; justAdded = new Set(); editor(); }
+function suggest(name) {
+  let x = draft.items.find(y => y.cat === priceCat && y.name.trim() === name);
+  if (!x) draft.items.push(x = { name, price: 0, cat: priceCat });
+  justAdded.add(x); addingItem = false; editor(); focusItem(x);
 }
+function addItem() { const x = { name: '', price: 0, cat: priceCat }; draft.items.push(x); justAdded.add(x); addingItem = false; renaming = true; editor(); focusItem(x); }
+function focusItem(x) { const box = $('item' + draft.items.indexOf(x)); box.scrollIntoView({ block: 'center' }); box.querySelector('input').focus(); }
 function removeItem(i) {
   const x = draft.items[i];
   if (x.name.trim() && !confirm(t('confirm_item_delete', { name: x.name }))) return;
   draft.items.splice(i, 1); editor();
 }
+// القائمة الجاهزة: تضيف الناقص فقط، ولا تغيّر سعراً كتبه المحل
+function fillReady() {
+  for (const ready of DEFAULTS.items.filter(x => x.cat === CLOTHES)) {
+    const mine = draft.items.find(y => y.cat === CLOTHES && y.name.trim() === ready.name);
+    if (!mine) draft.items.push({ ...ready });
+    else for (const k of ['price', ...EXTRA]) if (!(mine[k] > 0) && ready[k] > 0) mine[k] = ready[k];
+  }
+  addingItem = false; editor(); say(t('ready_added'));
+}
 function editor() {
-  const clothes = priceCat === CLOTHES, services = offered(draft);
+  const sections = sectionsOf(draft), services = offered(draft);
+  if (!sections.includes(priceCat)) priceCat = sections[0];
   if (!services.includes(priceSvc)) priceSvc = services[0];
-  const key = clothes && priceSvc !== 'wash' ? priceSvc : 'price';
+  const clothes = priceCat === CLOTHES, key = priceKey();
   const box = (value, label, set) => `<input type="number" min="0" step="any" inputmode="decimal" aria-label="${label}" placeholder="—" value="${value}" oninput="${set}=+this.value">`;
-  const tabs = `<div class="tabs">${Object.keys(CATEGORIES).map(c => `<button type="button" class="${c === priceCat ? 'on' : ''}" onclick="priceCat='${c}';addingItem=false;editor()"><i>${CAT_ICONS[c]}</i>${catName(c)}</button>`).join('')}</div>`;
+  const tabs = sections.length < 2 ? '' : `<div class="tabs" style="grid-template-columns:repeat(${sections.length},1fr)">${sections.map(c => `<button type="button" class="${c === priceCat ? 'on' : ''}" onclick="pricePage(()=>priceCat='${c}')"><i>${CAT_ICONS[c]}</i>${catName(c)}</button>`).join('')}</div>`;
   if (priceCat === CARPETS) {
     $('editor').innerHTML = tabs + `<div class="price-list"><div class="price-row"><b>${t('rate_label')}</b>${box(draft.rate || '', t('rate'), 'draft.rate')}</div></div>
-      <b>${t('sizes_label')}</b><div class="price-list">${draft.sizes.map(([l, w], i) => `<div class="price-row size">${box(l || '', t('length'), `draft.sizes[${i}][0]`)}<span>×</span>${box(w || '', t('width'), `draft.sizes[${i}][1]`)}<button class="x" aria-label="${t('delete')}" onclick="draft.sizes.splice(${i},1);editor()">✕</button></div>`).join('')}</div>
+      <b>${t('sizes_label')}</b><div class="price-grid">${draft.sizes.map(([l, w], i) => `<div class="price-card size">${box(l || '', t('length'), `draft.sizes[${i}][0]`)}<span>×</span>${box(w || '', t('width'), `draft.sizes[${i}][1]`)}<button class="x" aria-label="${t('delete')}" onclick="draft.sizes.splice(${i},1);editor()">✕</button></div>`).join('')}</div>
       <button class="alt" onclick="draft.sizes.push([0,0]);editor()">${t('new_size')}</button>`;
     return;
   }
-  const rows = draft.items.map((x, i) => x.cat !== priceCat ? '' : `<div class="price-row"><input aria-label="${t('edit_item_name')}" placeholder="${t('edit_item_name')}" maxlength="40" value="${esc(x.name)}" oninput="draft.items[${i}].name=this.value">${box(x[key] || '', t('edit_price'), `draft.items[${i}].${key}`)}<button class="x" aria-label="${t('delete')}" onclick="removeItem(${i})">✕</button>${showEnglish ? `<input class="en" dir="ltr" maxlength="40" aria-label="${t('en_name')}" placeholder="${esc(ITEM_EN[x.name] || t('en_name'))}" value="${esc(x.en || '')}" oninput="draft.items[${i}].en=this.value">` : ''}</div>`).join('');
+  const list = draft.items.map((x, i) => [x, i]).filter(([x]) => shownInList(x));
+  const known = [...draft.items.filter(x => x.cat === priceCat && !shownInList(x)).map(x => x.name), ...DEFAULTS.items.filter(x => x.cat === priceCat).map(x => x.name), ...(clothes ? COMMON_CLOTHES : [])];
+  const missing = [...new Set(known)].filter(name => name && !list.some(([x]) => x.name.trim() === name));
+  const readyLeft = clothes && DEFAULTS.items.some(r => r.cat === CLOTHES && !draft.items.some(y => y.cat === CLOTHES && y.name.trim() === r.name));
   $('editor').innerHTML = tabs
-    + (clothes ? `<div class="tabs service" style="grid-template-columns:repeat(${services.length},1fr)">${services.map(k => `<button type="button" class="${k === priceSvc ? 'on' : ''}" onclick="priceSvc='${k}';editor()">${t('svc_' + k)}</button>`).join('')}</div>` : '')
-    + `<div class="price-list"><div class="price-row head"><span>${t('item_word')}</span><span>${t('edit_price')} (${currency()})</span><span></span></div>${rows}</div>`
-    + (addingItem ? `<div class="panel"><b>${t('choose_item')}</b>${suggestions(priceCat)}<button class="alt" onclick="addItem()">${t('other_item')}</button></div>` : `<button class="alt" onclick="${suggestions(priceCat) ? 'addingItem=true;editor()' : 'addItem()'}">${t('add_item')}</button>`)
-    + `<details class="more-prices"${showEnglish ? ' open' : ''}><summary>${t('more_options')}</summary>
-      ${clothes ? `<span>${t('offered_title')}</span><div class="chips">${SERVICES.map(k => `<button type="button" class="chip${services.includes(k) ? ' on' : ''}" aria-pressed="${services.includes(k)}" onclick="toggleService('${k}')">${services.includes(k) ? '✓ ' : ''}${t('svc_' + k)}</button>`).join('')}</div>` : ''}
-      <button class="alt" aria-pressed="${showEnglish}" onclick="showEnglish=!showEnglish;editor()">🌐 ${t('en_names')}</button></details>`;
+    + (clothes && services.length > 1 ? `<div class="tabs service" style="grid-template-columns:repeat(${services.length},1fr)">${services.map(k => `<button type="button" class="${k === priceSvc ? 'on' : ''}" onclick="pricePage(()=>priceSvc='${k}')">${t('svc_' + k)}</button>`).join('')}</div>` : '')
+    + (!list.length ? `<p class="hint">${t('no_items_yet')}</p>`
+      : renaming ? `<div class="price-list">${list.map(([x, i]) => `<div class="price-row" id="item${i}"><input aria-label="${t('edit_item_name')}" placeholder="${t('edit_item_name')}" maxlength="40" value="${esc(x.name)}" oninput="draft.items[${i}].name=this.value">${box(x[key] || '', t('edit_price'), `draft.items[${i}].${key}`)}<button class="x" aria-label="${t('delete')}" onclick="removeItem(${i})">✕</button>${showEnglish ? `<input class="en" dir="ltr" maxlength="40" aria-label="${t('en_name')}" placeholder="${esc(ITEM_EN[x.name] || t('en_name'))}" value="${esc(x.en || '')}" oninput="draft.items[${i}].en=this.value">` : ''}</div>`).join('')}</div>`
+      : `<div class="price-grid">${list.map(([x, i]) => `<label class="price-card" id="item${i}"><span>${esc(itemName(x.name))}</span>${box(x[key] || '', itemName(x.name), `draft.items[${i}].${key}`)}</label>`).join('')}</div>`)
+    + (readyLeft ? `<button class="outline" onclick="fillReady()">✨ ${t('ready_list')}</button>` : '')
+    + (addingItem ? `<div class="panel"><b>${t('choose_item')}</b><div class="chips">${missing.map(name => `<button type="button" class="chip" onclick="suggest(this.dataset.name)" data-name="${esc(name)}">+ ${esc(itemName(name))}</button>`).join('')}</div><button class="alt" onclick="addItem()">${t('other_item')}</button></div>`
+      : `<div class="pay"><button class="alt" onclick="${missing.length ? 'addingItem=true;editor()' : 'addItem()'}">${t('add_item')}</button>${list.length ? `<button class="alt" aria-pressed="${renaming}" onclick="renaming=!renaming;editor()">${t(renaming ? 'done_editing' : 'edit_names')}</button>` : ''}</div>`)
+    + (renaming ? `<button class="link" aria-pressed="${showEnglish}" onclick="showEnglish=!showEnglish;editor()">🌐 ${t('en_names')}</button>` : '');
 }
 $('saveprices').onclick = async () => {
   say('');
   draft.items = draft.items.filter(x => x.name.trim() || x.price > 0 || EXTRA.some(k => x[k] > 0)); // سطر فارغ تُرك
   draft.items.forEach(x => { x.name = x.name.trim(); x.price = round(x.price); x.en = (x.en || '').trim(); if (!x.en) delete x.en; for (const k of EXTRA) { x[k] = x.cat === CLOTHES ? round(x[k] || 0) : 0; if (!(x[k] > 0)) delete x[k]; } });
   const bad = draft.items.find(x => !x.name || !(x.price > 0 || EXTRA.some(k => x[k] > 0)));
-  if (bad) { priceCat = bad.cat; editor(); return say(bad.name ? t('need_price_for', { name: bad.name }) : t('need_item_data')); }
+  if (bad) { priceCat = bad.cat; justAdded.add(bad); renaming = !bad.name; editor(); return say(bad.name ? t('need_price_for', { name: bad.name }) : t('need_item_data')); }
   if (!(draft.rate > 0) || draft.sizes.some(([l, w]) => !(l > 0 && w > 0))) { priceCat = CARPETS; editor(); return say(t(draft.rate > 0 ? 'need_size_data' : 'need_rate')); }
+  delete draft.sample; // صارت أسعار المحل
   $('saveprices').disabled = true;
   try {
     const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data: draft, updated_at: new Date().toISOString() }).select('shop_id').single();
     if (error) fail('fail_save_prices', error);
-    else { samplePrices = false; useCatalog(draft); draft = structuredClone(catalog); editor(); say(t('prices_saved')); }
+    else { samplePrices = false; useCatalog(draft); draft = structuredClone(catalog); addingItem = renaming = false; justAdded = new Set(); editor(); say(t('prices_saved')); }
   } catch (e) { say(t('offline')); }
   $('saveprices').disabled = false;
 };
@@ -1165,14 +1224,15 @@ function settings() {
       <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
       <button onclick="saveSettings(this)">${t('save')}</button>`,
-    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, mylog: () => '<div id="mylog" class="stack"></div>',
+    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
     password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
       <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
       <button onclick="savePassword(this)">${t('save')}</button>`
   };
-  const titles = { shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
+  const titles = { sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
     : `<h2>${t('nav_settings')}</h2>` + (owner ? menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
+      + menuButton('🧺', t('sections_title'), sectionsOf(catalog).map(catName).join(LANG === 'ar' ? '، ' : ', '), "picks=null;openSettings('sections')")
       + menuButton('🧾', t('msg_receipt'), t('msg_receipt_note'), "openSettings('receipt')")
       + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
       + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
