@@ -1,4 +1,4 @@
-const APP_VERSION = '48';
+const APP_VERSION = '49';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -90,7 +90,7 @@ function acceptRequest(id) {
   $('cname').value = q.name; $('cphone').value = localPhone(intl(q.phone)); $('address').value = q.address; $('note').value = q.note;
   drawTags(); view('new'); clearCustomer(); draw();
   if (q.wanted && q.wanted >= day()) { dueChanged = true; setDue(q.wanted); }
-  checkLoyalty(); say(t('request_fill')); scrollTo(0, 0);
+  checkPoints(); say(t('request_fill')); scrollTo(0, 0);
 }
 async function finishRequest(phone) {
   const q = fromRequest;
@@ -127,47 +127,66 @@ function linkPage() {
     + `<button class="${on ? 'alt danger' : ''}" onclick="saveExtra(this,'set_page',{is_open:${!on}},code=>({page_open:${!on},page_code:code}),true)">${t(on ? 'page_close' : 'page_open')}</button>`;
 }
 async function copyText(text) { try { await navigator.clipboard.writeText(text); say(t('copied')); } catch (e) { prompt('', text); } }
-function reviewPage() {
-  return `<div class="panel form"><small>${t('review_hint')}</small><label>${t('review_link')}<input id="reviewurl" type="url" dir="ltr" maxlength="300" placeholder="https://g.page/r/..." value="${esc(shop.shops.review_url || '')}"></label></div>
-    <button onclick="saveReview(this)">${t('save')}</button>`;
+// التقييم والمتابعة طلب بلا مقابل: جوجل وفيسبوك يمنعان مكافأتهما
+function linksPage() {
+  const s = shop.shops, box = (id, label, hint, value) => `<label>${t(label)}<input id="${id}" dir="ltr" maxlength="300" autocapitalize="off" placeholder="${hint}" value="${esc(value || '')}"></label>`;
+  return `<div class="panel form"><small>${t('links_hint')}</small>${box('reviewurl', 'review_link', 'https://g.page/r/...', s.review_url)}<small>${t('review_hint')}</small>
+    ${box('fburl', 'facebook_link', 'https://facebook.com/...', s.facebook)}${box('igurl', 'instagram_link', '@myshop', s.instagram)}</div>
+    <button onclick="saveLinks(this)">${t('save')}</button>`;
 }
-function saveReview(btn) { const url = $('reviewurl').value.trim(); saveExtra(btn, 'set_review', { new_url: url }, () => ({ review_url: url })); }
+function saveLinks(btn) {
+  const clean = v => v.trim().replace(/^http:/, 'https:').replace(/^(?=(www\.|m\.)?(facebook|instagram|fb)\.)/, 'https://');
+  const review = clean($('reviewurl').value), facebook = clean($('fburl').value), name = $('igurl').value.trim();
+  const instagram = /^@?[\w.]+$/.test(name) && !/instagram\.com/.test(name) ? 'https://instagram.com/' + name.replace('@', '') : clean(name);
+  saveExtra(btn, 'set_links', { new_review: review, new_facebook: facebook, new_instagram: instagram }, () => ({ review_url: review, facebook, instagram }));
+}
 
-/* ===== بطاقة الولاء: العدّ في قاعدة البيانات، والهدية خصم على الطلب ===== */
-let loyal = null, useGift = false;
-function loyaltyPage() {
-  const s = shop.shops;
-  return `<div class="panel form"><small>${t('loyalty_hint')}</small><label>${t('loyalty_every')}<input id="loyevery" type="number" min="2" max="100" step="1" inputmode="numeric" placeholder="10" value="${s.loyalty_every || ''}"></label>
-    <label>${t('loyalty_amount')}<input id="loyamount" type="number" min="0" step="0.5" inputmode="decimal" placeholder="3" value="${s.loyalty_amount ? +s.loyalty_amount : ''}"></label></div>
-    <button onclick="saveLoyalty(this)">${t('save')}</button>${s.loyalty_every ? `<button class="alt danger" onclick="if(confirm(t('loyalty_confirm_off')))saveExtra(this,'set_loyalty',{new_every:null,new_amount:null},()=>({loyalty_every:null,loyalty_amount:null}))">${t('loyalty_off')}</button>` : ''}`;
+/* ===== نقاط الزبائن: على المدفوع وعلى دعوة زبون جديد. الرصيد في قاعدة البيانات، والهدية خصم على الطلب ===== */
+let pointsForm = null, pts = null, gift = null; // pts: رصيد زبون الطلب الجديد، gift: الهدية المختارة له
+const sampleRewards = () => [{ name: t('reward_sample_1'), points: 50, amount: 3 }, { name: t('reward_sample_2'), points: 100, amount: 7 }];
+function pointsPage() {
+  const s = shop.shops, f = pointsForm ||= { rate: +s.points_rate || 1, referral: s.points_referral ?? 10, rewards: s.rewards?.length ? structuredClone(s.rewards) : sampleRewards() };
+  const num = (value, change, step = 1) => `<input type="number" min="0" step="${step}" inputmode="decimal" value="${value}" oninput="${change}">`;
+  return `<div class="panel form"><small>${t('points_hint')}</small>
+      <div class="row2"><label>${t('points_rate')}${num(f.rate, 'pointsForm.rate=this.value', 'any')}</label><label>${t('points_referral')}${num(f.referral, 'pointsForm.referral=this.value')}</label></div></div>
+    <b>🎁 ${t('rewards_title')}</b><p class="hint">${t('rewards_hint')}</p>
+    ${f.rewards.map((x, i) => `<div class="panel form reward"><label>${t('reward_name')}<input maxlength="40" value="${esc(x.name)}" oninput="pointsForm.rewards[${i}].name=this.value"></label>
+      <div class="row2"><label>${t('reward_points')}${num(x.points, `pointsForm.rewards[${i}].points=this.value`)}</label><label>${t('reward_amount')}${num(x.amount, `pointsForm.rewards[${i}].amount=this.value`, 'any')}</label></div>
+      ${f.rewards.length > 1 ? `<button type="button" class="link" onclick="pointsForm.rewards.splice(${i},1);settings()">${t('delete')}</button>` : ''}</div>`).join('')}
+    ${f.rewards.length < 10 ? `<button class="alt" onclick="pointsForm.rewards.push({name:'',points:'',amount:''});settings()">+ ${t('reward_add')}</button>` : ''}
+    <button onclick="savePoints(this)">${t(s.points_on ? 'save' : 'points_start')}</button>
+    ${s.points_on ? `<button class="alt danger" onclick="if(confirm(t('points_confirm_off')))saveExtra(this,'set_points',{is_on:false,rate:null,referral:null,new_rewards:null},()=>({points_on:false}))">${t('points_stop')}</button>` : ''}`;
 }
-function saveLoyalty(btn) {
-  const every = Math.round(+$('loyevery').value), amount = round(+$('loyamount').value);
-  if (!(every >= 2 && every <= 100 && amount > 0)) return say(t('need_loyalty'));
-  saveExtra(btn, 'set_loyalty', { new_every: every, new_amount: amount }, () => ({ loyalty_every: every, loyalty_amount: amount }));
+function savePoints(btn) {
+  const rate = round(+pointsForm.rate), referral = Math.round(+pointsForm.referral || 0);
+  const rewards = pointsForm.rewards.map(x => ({ name: x.name.trim(), points: Math.round(+x.points), amount: round(+x.amount) })).sort((a, b) => a.points - b.points);
+  if (!(rate >= 0.1 && rate <= 100)) return say(t('need_points_rate'));
+  if (rewards.some(x => !x.name || !(x.points >= 1) || !(x.amount > 0))) return say(t('need_reward'));
+  saveExtra(btn, 'set_points', { is_on: true, rate, referral, new_rewards: rewards }, () => ({ points_on: true, points_rate: rate, points_referral: referral, rewards }));
 }
-function clearLoyalty() { if (useGift) { $('disc').value = ''; useGift = false; totals(); } loyal = null; $('loyal').hidden = true; $('loyal').innerHTML = ''; }
-async function checkLoyalty() {
-  clearLoyalty();
-  const phone = digits($('cphone').value), plate = $('platebox').hidden ? '' : cleanPlate($('cplate').value);
-  if (!shop?.shops.loyalty_every || !(validPhone(phone) || plateKey(plate).length >= 3)) return;
-  const mine = loyal = {};
+function clearPoints() { if (gift) { $('disc').value = Math.max(0, round((+$('disc').value || 0) - gift.amount)) || ''; gift = null; totals(); } pts = null; $('loyal').hidden = true; $('loyal').innerHTML = ''; }
+async function checkPoints() {
+  clearPoints();
+  const phone = digits($('cphone').value);
+  if (!shop?.shops.points_on || !phone || !validPhone(phone)) return;
+  const mine = pts = {};
   try {
-    const { data, error } = await db.rpc('loyalty_status', { phone: intl(phone), plate });
-    if (error || !data || mine !== loyal) return;
-    loyal = data; drawLoyalty();
+    const { data, error } = await db.rpc('points_status', { phone: intl(phone) });
+    if (error || !data || mine !== pts) return;
+    pts = data; drawPoints();
   } catch (e) { /* مجرد مساعدة: لا نوقف الطلب بسببها */ }
 }
-function drawLoyalty() {
-  const left = loyal.every - loyal.count, ready = left <= 0;
-  $('loyal').hidden = !ready && !loyal.count;
-  $('loyal').innerHTML = useGift ? `🎁 ${t('gift_used', { amount: money(+loyal.amount) })} <button type="button" class="link" onclick="clearGift()">${t('undo')}</button>`
-    : ready ? `🎁 ${t('gift_ready', { amount: money(+loyal.amount) })} <button type="button" onclick="takeGift()">${t('gift_take')}</button>`
-    : t('gift_left', { count: loyal.count, every: loyal.every });
-  $('loyal').className = ready ? 'gift-note' : 'hint';
+function drawPoints() {
+  const { rewards, points_referral: bonus } = shop.shops, can = rewards.filter(x => x.points <= pts.balance), next = rewards.find(x => x.points > pts.balance);
+  $('loyal').hidden = pts.new && !bonus;
+  $('loyal').className = can.length ? 'gift-note' : 'points';
+  $('loyal').innerHTML = gift ? `🎁 ${t('gift_used', { name: esc(gift.name), amount: money(gift.amount) })} <button type="button" class="link" onclick="clearGift()">${t('undo')}</button>`
+    : pts.new ? `<label>${t('friend_label', { points: bonus })}<input id="friend" type="tel" dir="ltr" autocomplete="off" placeholder="${TEXT_VARS.phoneExample}"></label>`
+    : `<span>🎟️ ${t('points_balance', { n: pts.balance })}${!can.length && next ? ' · ' + t('points_next', { n: next.points - pts.balance, name: esc(next.name) }) : ''}</span>`
+      + can.map(x => `<button type="button" onclick="takeGift(${rewards.indexOf(x)})">${esc(x.name)} (${x.points})</button>`).join('');
 }
-function takeGift() { useGift = true; $('disc').value = round((+$('disc').value || 0) + +loyal.amount); totals(); drawLoyalty(); }
-function clearGift() { useGift = false; $('disc').value = Math.max(0, round((+$('disc').value || 0) - +loyal.amount)) || ''; totals(); drawLoyalty(); }
+function takeGift(i) { const x = shop.shops.rewards[i]; gift = { ...x, amount: +x.amount }; $('disc').value = round((+$('disc').value || 0) + gift.amount); totals(); drawPoints(); }
+function clearGift() { $('disc').value = Math.max(0, round((+$('disc').value || 0) - gift.amount)) || ''; gift = null; totals(); drawPoints(); }
 
 /* ===== ادعُ محلاً: شهر هدية للطرفين عند أول دفعة. الحساب كله في قاعدة البيانات ===== */
 let referral = null;
@@ -393,7 +412,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, review_url, loyalty_every, loyalty_amount, page_code, page_open)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, review_url, facebook, instagram, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) {
     if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
@@ -732,9 +751,11 @@ $('save').onclick = async () => {
   if (only ? !name : !name || !phone) return say(t(only ? 'need_plate' : 'need_customer'));
   if (phone ? !validPhone(phone) : !only) return say(t('need_phone'));
   if (!due || due < day()) return say(t('need_due'));
+  const friend = digits($('friend')?.value || '');
+  if (friend && (!validPhone(friend) || intl(friend) === intl(phone))) return say(t('err_friend'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...(useGift && b.discount > 0 && { loyalty_gift: true }), ...b }).select('id, number, track').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...(gift && b.discount > 0 && { reward_name: gift.name, reward_points: gift.points }), ...(friend && { referred_by: intl(friend) }), ...b }).select('id, number, track').single();
     if (error) fail('fail_save_order', error);
     else {
       $('wa').href = receiptLink({ number: data.number, track: data.track, customer_name: name, customer_phone: phone, plate, due_date: due, ...b });
@@ -742,7 +763,7 @@ $('save').onclick = async () => {
       $('sent').hidden = !phone; // بلا رقم لا توجد رسالة
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
       $('label').hidden = !$('label').innerHTML;
-      useGift = false; clearLoyalty(); finishRequest(phone);
+      gift = null; clearPoints(); finishRequest(phone);
       qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
@@ -784,7 +805,7 @@ function customerTyping(event) {
 async function pickCustomer(i) {
   const { customer_name, customer_phone } = custFound[i];
   clearCustomer();
-  $('cname').value = customer_name; $('cphone').value = customer_phone; checkLoyalty();
+  $('cname').value = customer_name; $('cphone').value = customer_phone; checkPoints();
   const mine = ++custLatest;
   try {
     const rows = (await customerOrders(q => q.like('customer_phone', `%${phoneCore(digits(customer_phone))}`))).filter(o => intl(o.customer_phone) === intl(customer_phone));
@@ -795,7 +816,7 @@ async function pickCustomer(i) {
   } catch (e) { /* كما سبق */ }
 }
 $('cname').oninput = $('cphone').oninput = customerTyping;
-$('cphone').onchange = $('cplate').onchange = checkLoyalty;
+$('cphone').onchange = checkPoints;
 /* سيارة سابقة: يكفي جزء من رقم اللوحة */
 let carsFound = [];
 $('cplate').oninput = () => {
@@ -825,7 +846,7 @@ function pickCar(i) {
   const named = o.rows.find(x => realName(x)), called = o.rows.find(x => x.customer_phone);
   clearCustomer();
   $('cplate').value = o.plate; $('cname').value = named ? realName(named) : ''; $('cphone').value = called?.customer_phone || '';
-  drawCar(); checkLoyalty();
+  drawCar(); checkPoints();
   $('cust').hidden = false;
   $('cust').innerHTML = `<span>${t('known_car', { count: o.rows.length })}</span>${debt > 0 ? ` <b class="bad">${t('customer_debt', { amount: money(debt) })}</b>` : ''}`;
 }
@@ -1604,12 +1625,12 @@ function settings() {
       <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
       <button onclick="saveSettings(this)">${t('save')}</button>`,
-    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, invite: invitePage, link: linkPage, review: reviewPage, loyalty: loyaltyPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
+    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, invite: invitePage, link: linkPage, links: linksPage, points: pointsPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
     password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
       <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
       <button onclick="savePassword(this)">${t('save')}</button>`
   };
-  const titles = { link: 'page_title', review: 'review_title', loyalty: 'loyalty_title', invite: 'ref_title', fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
+  const titles = { link: 'page_title', links: 'links_title', points: 'points_title', invite: 'ref_title', fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
     : `<h2>${t('nav_settings')}</h2>` + (owner ? group('group_shop')
       + menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
@@ -1618,8 +1639,8 @@ function settings() {
       + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
       + group('group_customers')
       + menuButton('📥', t('page_title'), t(s.page_open ? 'page_on' : 'page_note'), "openSettings('link')")
-      + menuButton('🎟️', t('loyalty_title'), s.loyalty_every ? t('loyalty_now', { every: s.loyalty_every, amount: money(+s.loyalty_amount) }) : t('loyalty_note'), "openSettings('loyalty')")
-      + menuButton('⭐', t('review_title'), t(s.review_url ? 'review_on' : 'review_note'), "openSettings('review')")
+      + menuButton('🎟️', t('points_title'), t(s.points_on ? 'points_now' : 'points_note'), "pointsForm=null;openSettings('points')")
+      + menuButton('⭐', t('links_title'), t('links_note'), "openSettings('links')")
       + menuButton('🧾', t('msg_receipt'), t('msg_receipt_note'), "openSettings('receipt')")
       + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
       + group('group_account')

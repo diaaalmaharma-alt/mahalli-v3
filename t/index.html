@@ -32,6 +32,8 @@ dl{border-top:2px dashed var(--line);padding-top:16px;display:grid;gap:8px}dl di
 dl .rest{font-size:20px}dl .rest dt{color:var(--ink)}
 ul{border-top:2px dashed var(--line);padding:16px 0 0;list-style:none;display:grid;gap:4px}ul li{display:flex;justify-content:space-between;gap:14px}ul li span{overflow-wrap:anywhere}ul li b{white-space:nowrap}
 button{font:700 17px Cairo,system-ui,sans-serif;background:var(--mint);color:#fff;border:0;border-radius:12px;padding:12px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #f0b440;outline-offset:3px}
+#points{border-top:2px dashed var(--line);padding-top:16px;display:grid;gap:10px}#points .have{font-size:20px;text-align:center}#points ul{border:0;padding:0}#points .won{color:var(--mint);font-weight:700}#points .say{font-size:15px}.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--mint);border-radius:9px}
+#follow{display:flex;flex-wrap:wrap;gap:10px}#follow a{flex:1 1 130px;background:#e3f4fb;color:var(--deep);border-radius:12px;padding:11px;text-align:center;font-weight:700;text-decoration:none;font-size:15px}
 #review{background:#f0b440;color:#0f2f38;border-radius:12px;padding:12px;text-align:center;font-weight:700;text-decoration:none}
 footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-weight:700}
 </style>
@@ -43,8 +45,9 @@ footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-w
   <ol id="steps" hidden><li>استلمناه</li><li>جاهز</li><li>تم التسليم</li></ol>
   <dl id="facts" hidden></dl>
   <ul id="items" hidden></ul>
-  <p id="loyal" class="say" hidden></p>
+  <section id="points" hidden></section>
   <a id="review" target="_blank" rel="noopener" hidden>⭐ قيّمنا على جوجل</a>
+  <div id="follow" hidden><a id="fb" target="_blank" rel="noopener" hidden>تابعنا على فيسبوك</a><a id="ig" target="_blank" rel="noopener" hidden>تابعنا على إنستغرام</a></div>
   <button id="again" type="button" hidden>إعادة المحاولة</button>
 </main>
 <footer>يعمل بواسطة <a href="../about/">محلّي برو</a> لإدارة المغاسل</footer>
@@ -86,11 +89,24 @@ function draw(o) {
   }
   o.items.forEach(x => row('items', ['span', 'b'], x.name, '× ' + x.qty));
   $('facts').hidden = !step; $('items').hidden = !o.items.length;
-  const l = o.loyalty, left = l ? l.every - l.count : 0;
-  $('loyal').hidden = !l;
-  if (l) $('loyal').textContent = left > 0 ? `🎟️ بطاقة الولاء: ${l.count} من ${l.every}. بعدها خصم ${money(l.amount)}.` : `🎁 لك خصم ${money(l.amount)} على طلبك القادم.`;
+  drawPoints(o.points);
+  for (const [id, link] of [['fb', o.facebook], ['ig', o.instagram]]) { $(id).hidden = !/^https:\/\//.test(link || ''); if (link) $(id).href = link; }
+  $('follow').hidden = $('fb').hidden && $('ig').hidden;
   $('review').hidden = !/^https:\/\//.test(o.review || ''); if (o.review) $('review').href = o.review;
   document.title = title + ' · ' + o.shop;
+}
+const points = n => n === 1 ? 'نقطة' : n === 2 ? 'نقطتان' : n + (n >= 3 && n <= 10 ? ' نقاط' : ' نقطة');
+// النقاط: الرصيد، ثم الهدايا، ثم طريقة الدعوة
+function drawPoints(p) {
+  $('points').hidden = !p;
+  if (!p) return;
+  const make = (tag, text, cls) => { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; return el; };
+  const list = make('ul', ''), rewards = p.rewards || [], top = Math.max(1, ...rewards.map(x => x.points));
+  rewards.forEach(x => { const won = x.points <= p.balance, li = make('li', '', won ? 'won' : ''); li.append(make('span', (won ? '🎁 ' : '') + x.name), make('b', points(x.points))); list.append(li); });
+  const bar = make('div', '', 'bar'), fill = make('i', ''); fill.style.width = Math.min(100, p.balance / top * 100) + '%'; bar.append(fill);
+  $('points').replaceChildren(make('b', `🎟️ نقاطك: ${p.balance}`, 'have'), bar, list,
+    make('p', rewards.some(x => x.points <= p.balance) ? 'لك هدية. اطلبها من المحل في طلبك القادم.' : `عن كل دينار تدفعه: ${points(+p.rate)}.`, 'say'));
+  if (p.referral > 0) $('points').append(make('p', `ادعُ صديقاً: إذا ذكر رقمك في أول طلب له، لك ${points(p.referral)} وله مثلها.`, 'say'));
 }
 async function load() {
   if (!code) return problem('الرابط غير مكتمل', 'افتحه من رسالة المحل مرة أخرى.');
