@@ -1,4 +1,4 @@
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -247,9 +247,11 @@ function cleanPlate(v) {
 const plateKey = v => cleanPlate(v).replace(/[^0-9A-Za-zء-ي]/g, '');
 const realName = o => o.plate && o.customer_name === o.plate ? '' : o.customer_name;
 const whoIs = o => (o.plate ? `🚗 <bdi dir="ltr">${esc(o.plate)}</bdi> ` : '') + `<bdi>${esc(customerName(realName(o)))}</bdi>`;
+// صفحة عامة يرى فيها الزبون حالة طلبه، بلا اسمه ولا رقمه
+const trackLink = code => `${appUrl}t/#${code}`;
 const receiptLink = o => waCustomer(o.customer_phone, () => message('receipt', { shop: shop.shops.name, id: o.number, name: o.customer_name,
   items: [o.plate && t('plate_line', { plate: o.plate }), ...o.items.map(itemLine), piecesLine(o.items)].filter(Boolean).join('\n'), total: money(+o.total), paid: money(+o.paid),
-  rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' }));
+  rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-', link: trackLink(o.track) }));
 // إيصال مختصر للرسالة العادية: الرسالة العربية الطويلة تُحسب عدة رسائل
 const receiptSms = o => sms(o.customer_phone, inArabic(() => t('receipt_sms', { shop: shop.shops.name, id: o.number, total: money(+o.total), rest: money(round(o.total - o.paid)), due: o.due_date ? dmy(o.due_date) : '-' })));
 function translatePage() {
@@ -626,10 +628,10 @@ $('save').onclick = async () => {
   if (!due || due < day()) return say(t('need_due'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number, track').single();
     if (error) fail('fail_save_order', error);
     else {
-      $('wa').href = receiptLink({ number: data.number, customer_name: name, customer_phone: phone, plate, due_date: due, ...b });
+      $('wa').href = receiptLink({ number: data.number, track: data.track, customer_name: name, customer_phone: phone, plate, due_date: due, ...b });
       $('sms').href = receiptSms({ number: data.number, customer_phone: phone, due_date: due, ...b });
       $('sent').hidden = !phone; // بلا رقم لا توجد رسالة
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
@@ -1109,6 +1111,7 @@ function card(o) {
       ${editBox(o)}
       ${!open && o.customer_phone && can('eraseCustomer') ? `<button class="alt danger" onclick="eraseCustomer(${o.id},this)">${t('erase_customer')}</button>` : ''}
       ${o.edited_at && !cancelled ? `<a target="_blank" rel="noopener" href="${esc(receiptLink(o))}">${t('send_new_receipt')}</a><a href="${esc(receiptSms(o))}">${t('send_new_sms')}</a>` : ''}
+      ${open ? `<a target="_blank" rel="noopener" href="${esc(trackLink(o.track))}">🔗 ${t('track_open')}</a>` : ''}
       ${historyView(o)}
       ${cancelBox(o)}
     </div></div>`;
@@ -1467,8 +1470,8 @@ async function voidExpense() {
 
 /* ===== إعدادات المحل: للمالك ===== */
 // في الخانة تظهر الرموز بالعربية [اسم الزبون]، وفي قاعدة البيانات تُحفظ {name}
-const MESSAGE_VARS = { receipt: ['shop', 'id', 'name', 'items', 'total', 'paid', 'rest', 'due'], ready: ['shop', 'id'] };
-const SAMPLE = () => inArabic(() => ({ shop: shop.shops.name, id: 12, name: t('sample_name'), items: t('sample_items'), total: money(5), paid: money(2), rest: money(3), due: dmy(day(2)) }));
+const MESSAGE_VARS = { receipt: ['shop', 'id', 'name', 'items', 'total', 'paid', 'rest', 'due', 'link'], ready: ['shop', 'id'] };
+const SAMPLE = () => inArabic(() => ({ shop: shop.shops.name, id: 12, name: t('sample_name'), items: t('sample_items'), total: money(5), paid: money(2), rest: money(3), due: dmy(day(2)), link: appUrl + 't/' }));
 const toLabels = text => text.replace(/\{(\w+)\}/g, (m, k) => MESSAGE_VARS.receipt.includes(k) ? `[${t('var_' + k)}]` : m);
 const fromLabels = text => MESSAGE_VARS.receipt.reduce((s, k) => s.replaceAll(`[${t('var_' + k)}]`, `{${k}}`), text);
 const originalText = kind => STRINGS.ar[kind === 'ready' ? 'ready_message' : kind];

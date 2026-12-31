@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '46';
+const STRINGS_VERSION = '47';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -51,6 +51,8 @@ const STRINGS = {
     var_paid: 'المدفوع',
     var_rest: 'المتبقي',
     var_due: 'موعد التسليم',
+    var_link: 'رابط المتابعة',
+    track_open: 'ما يراه الزبون',
     sample_name: 'أحمد',
     sample_items: 'قميص (عدد 2)\nبدلة (عدد 1)',
     no_name: 'الاسم غير مسجّل',
@@ -220,7 +222,7 @@ const STRINGS = {
     confirm_remove: 'هل أنت متأكد من إزالة الموظف {email}؟',
     confirm_stop: 'هل أنت متأكد من إيقاف محل "{shop}" ({email})؟',
 
-    receipt: '{shop}\nإيصال الطلب رقم {id}\nالزبون: {name}\n{items}\nالمجموع: {total}\nالمدفوع: {paid}\nالمتبقي: {rest}\nموعد التسليم: {due}',
+    receipt: '{shop}\nإيصال الطلب رقم {id}\nالزبون: {name}\n{items}\nالمجموع: {total}\nالمدفوع: {paid}\nالمتبقي: {rest}\nموعد التسليم: {due}\nتابع طلبك من هنا: {link}',
     ready_message: '{shop}: طلبكم رقم {id} جاهز للاستلام.',
     ready_rest: ' المبلغ المتبقي: {amount}',
     progress_message: '{shop}: طلبكم رقم {id} قيد العمل.',
@@ -728,6 +730,8 @@ const STRINGS = {
     var_paid: "Paid",
     var_rest: "Remaining",
     var_due: "Due date",
+    var_link: "Tracking link",
+    track_open: "What the customer sees",
     sample_name: "Ahmad",
     sample_items: "Shirt (2 pcs)\nSuit (1 pc)",
     no_name: "No name yet",
@@ -885,7 +889,7 @@ const STRINGS = {
     confirm_deliver: "Deliver this order to the customer? (Order {id})",
     confirm_remove: "Remove the employee {email}?",
     confirm_stop: "Stop the shop \"{shop}\" ({email})?",
-    receipt: "{shop}\nReceipt for order {id}\nCustomer: {name}\n{items}\nTotal: {total}\nPaid: {paid}\nRemaining: {rest}\nDue date: {due}",
+    receipt: "{shop}\nReceipt for order {id}\nCustomer: {name}\n{items}\nTotal: {total}\nPaid: {paid}\nRemaining: {rest}\nDue date: {due}\nTrack your order: {link}",
     ready_message: "{shop}: your order {id} is ready for pickup.",
     ready_rest: " Remaining amount: {amount}",
     progress_message: "{shop}: your order {id} is in progress.",

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>متابعة طلبك</title>
+<meta name="description" content="افتح الرابط لترى حالة طلبك والمبلغ المتبقي.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b5563">
+<meta property="og:title" content="متابعة طلبك">
+<meta property="og:description" content="افتح الرابط لترى حالة طلبك والمبلغ المتبقي.">
+<meta property="og:image" content="https://diaaalmaharma-alt.github.io/mahalli-v3/icons/foam-192.png">
+<link rel="icon" type="image/png" href="../icons/foam-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--deep:#0b5563;--mint:#0f766e;--ink:#0f2f38;--soft:#47656e;--line:#cfe6ee}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:400 17px/1.6 Cairo,system-ui,sans-serif;color:var(--ink);background:var(--deep);min-height:100vh;padding:28px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:20px}
+/* بطاقة ورقية مثل بطاقة المغسلة المعلقة بالملابس: ثقب في الأعلى */
+main{background:#fff;border-radius:22px;width:100%;max-width:440px;padding:54px 22px 24px;position:relative;display:grid;gap:18px}
+main::before{content:"";position:absolute;top:18px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--deep)}
+.shop{text-align:center;display:grid;gap:2px}.shop b{font-size:20px;overflow-wrap:anywhere}.shop span{color:var(--soft);font-size:15px}
+h1{text-align:center;font-weight:900;font-size:38px;line-height:1.25}.say{text-align:center;color:var(--soft);text-wrap:balance}
+.ready h1{color:var(--mint)}.cancelled h1{color:#b91c1c}
+ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);position:relative}
+ol li{text-align:center;font-size:14px;color:var(--soft);position:relative;padding-top:36px}
+ol li::before{content:"";position:absolute;top:0;left:50%;margin-left:-13px;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid var(--line);z-index:1}
+ol li+li::after{content:"";position:absolute;top:11px;right:-50%;width:100%;height:4px;background:var(--line)}
+ol li.on{color:var(--ink);font-weight:700}ol li.on::before{content:"✓";background:var(--mint);border-color:var(--mint);color:#fff;font-weight:700;font-size:14px;line-height:20px}ol li.on::after{background:var(--mint)!important}
+dl{border-top:2px dashed var(--line);padding-top:16px;display:grid;gap:8px}dl div{display:flex;justify-content:space-between;gap:14px}dt{color:var(--soft)}dd{font-weight:700;text-align:end}
+dl .rest{font-size:20px}dl .rest dt{color:var(--ink)}
+ul{border-top:2px dashed var(--line);padding:16px 0 0;list-style:none;display:grid;gap:4px}ul li{display:flex;justify-content:space-between;gap:14px}ul li span{overflow-wrap:anywhere}ul li b{white-space:nowrap}
+button{font:700 17px Cairo,system-ui,sans-serif;background:var(--mint);color:#fff;border:0;border-radius:12px;padding:12px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #f0b440;outline-offset:3px}
+footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<main id="card" aria-live="polite">
+  <div class="shop"><b id="shop"></b><span id="number"></span></div>
+  <div><h1 id="state">لحظة...</h1><p class="say" id="say"></p></div>
+  <ol id="steps" hidden><li>استلمناه</li><li>جاهز</li><li>تم التسليم</li></ol>
+  <dl id="facts" hidden></dl>
+  <ul id="items" hidden></ul>
+  <button id="again" type="button" hidden>إعادة المحاولة</button>
+</main>
+<footer>يعمل بواسطة <a href="../about/">محلّي برو</a> لإدارة المغاسل</footer>
+<script>
+// الرمز بعد # فلا يصل إلى سجلات الاستضافة. القراءة عبر دالة واحدة لا ترجع اسم الزبون ولا رقمه
+const code = (location.hash.match(/^#([0-9a-f]{32})$/) || [])[1];
+const $ = id => document.getElementById(id);
+const money = v => (+v).toFixed(2) + ' د.أ';
+const date = d => new Date(d + 'T12:00').toLocaleDateString('ar', { weekday: 'long' }) + ' ' + +d.slice(8) + '/' + +d.slice(5, 7);
+const clock = v => new Date('2000-01-01T' + v).toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+const STATES = {
+  received: o => ['قيد العمل', o.due ? '' : 'نرسل لك رسالة عندما يجهز.', 1],
+  ready: o => ['جاهز ✅', o.delivery ? 'سنوصله إليك في الموعد.' : 'طلبك بانتظارك في المحل.', 2],
+  delivered: () => ['تم التسليم', 'شكراً لك.', 3],
+  cancelled: () => ['طلب ملغى', 'للاستفسار تواصل مع المحل.', 0]
+};
+let shown = false;
+function row(list, tag, a, b, cls) {
+  const box = document.createElement(list === 'items' ? 'li' : 'div'), x = document.createElement(tag[0]), y = document.createElement(tag[1]);
+  x.textContent = a; y.textContent = b; if (cls) box.className = cls;
+  box.append(x, y); $(list).append(box);
+}
+function problem(title, text, retry) {
+  if (shown && retry) return; // نبقي آخر حالة على الشاشة
+  $('state').textContent = title; $('say').textContent = text; $('again').hidden = !retry;
+}
+function draw(o) {
+  const [title, text, step] = STATES[o.status](o), rest = Math.round((o.total - o.paid) * 100) / 100;
+  shown = true; $('again').hidden = true;
+  $('card').className = o.status; $('shop').textContent = o.shop; $('number').textContent = 'طلب رقم ' + o.number;
+  $('state').textContent = title; $('say').textContent = text;
+  $('steps').hidden = !step; [...$('steps').children].forEach((li, i) => li.className = i < step ? 'on' : '');
+  $('facts').innerHTML = $('items').innerHTML = '';
+  if (o.due && step && step < 3) row('facts', ['dt', 'dd'], 'الموعد', date(o.due) + (o.time ? '، ' + clock(o.time) : ''));
+  if (step) {
+    row('facts', ['dt', 'dd'], 'المجموع', money(o.total));
+    if (rest > 0 && o.paid > 0) row('facts', ['dt', 'dd'], 'المدفوع', money(o.paid));
+    row('facts', ['dt', 'dd'], rest > 0 ? 'المتبقي' : 'الدفع', rest > 0 ? money(rest) : 'مدفوع بالكامل', 'rest');
+  }
+  o.items.forEach(x => row('items', ['span', 'b'], x.name, '× ' + x.qty));
+  $('facts').hidden = !step; $('items').hidden = !o.items.length;
+  document.title = title + ' · ' + o.shop;
+}
+async function load() {
+  if (!code) return problem('الرابط غير مكتمل', 'افتحه من رسالة المحل مرة أخرى.');
+  try {
+    const res = await fetch('https://niuakmzrqlnacwntjljd.supabase.co/rest/v1/rpc/track_order', { method: 'POST', headers: { apikey: 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M', 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+    if (!res.ok) throw new Error(res.status);
+    const o = await res.json();
+    if (o) draw(o); else { shown = false; problem('لم نجد الطلب', 'ربما انتهت مدة الرابط. للاستفسار تواصل مع المحل.'); }
+  } catch (e) { problem('تعذّر الاتصال', 'تأكد من الإنترنت ثم حاول مرة أخرى.', true); }
+}
+$('again').onclick = load;
+addEventListener('hashchange', () => location.reload());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden && shown) load(); }, 60000);
+load();
+</script>
+</body>
+</html>
