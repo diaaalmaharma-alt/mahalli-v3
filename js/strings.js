@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '36';
+const STRINGS_VERSION = '37';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -395,7 +395,7 @@ const STRINGS = {
     renew: "جدّد",
     subscription: "الاشتراك",
     month_price: "الاشتراك الشهري",
-    price_includes: "كل المزايا، مع كل موظفيك",
+    launch_price: "سعر الإطلاق. كل المزايا، مع كل موظفيك",
     how_subscribe: "طريقة الاشتراك",
     step_pay: "من تطبيق البنك، حوّل {price} عبر كليك إلى:",
     step_ask: "راسلنا لنعطيك طريقة الدفع.",
@@ -855,7 +855,7 @@ const STRINGS = {
     renew: "Renew",
     subscription: "Subscription",
     month_price: "Monthly subscription",
-    price_includes: "Every feature, for all your staff",
+    launch_price: "Launch price. Every feature, for all your staff",
     how_subscribe: "How to subscribe",
     step_pay: "From your bank app, send {price} by CliQ to:",
     step_ask: "Contact us for the payment method.",

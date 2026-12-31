@@ -1,4 +1,4 @@
-const APP_VERSION = '36';
+const APP_VERSION = '37';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -43,7 +43,7 @@ const daysText = () => shop.days > 3000 ? t('days_forever')
 const priceText = () => MONTH_PRICE + ' ' + currency();
 function subscribePage() {
   const step = (n, html) => `<div class="step"><i>${n}</i><div>${html}</div></div>`;
-  return `<div class="panel big"><span>${t('month_price')}</span><b>${priceText()}</b><small>${t('price_includes')}</small></div>
+  return `<div class="panel big"><span>${t('month_price')}</span><b>${priceText()}</b><small>${t('launch_price')}</small></div>
     <p class="hint">${daysText()}</p>
     <div class="panel"><b>${t('how_subscribe')}</b>
       ${step(1, contact.cliq ? `${t('step_pay', { price: priceText() })}<div class="sum copy"><b id="cliqname" dir="ltr">${esc(contact.cliq)}</b><button class="alt" onclick="copyCliq()">${t('copy')}</button></div>` : t('step_ask'))}
@@ -1479,5 +1479,6 @@ db.auth.onAuthStateChange(event => {
   if (event === 'SIGNED_OUT') location.reload();
   if (event === 'PASSWORD_RECOVERY') { recovering = true; show('recover'); }
 });
+if (startHash === '#signup') { authView(true); history.replaceState(null, '', location.pathname); } // رابط صفحة التعريف
 if (startHash.includes('error_code=')) say(t('link_expired'));
 refresh();
