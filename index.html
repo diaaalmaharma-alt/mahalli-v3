@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="43">
+<meta name="app-version" content="44">
 <meta name="theme-color" content="#0e7490">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/foam-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=43" rel="stylesheet">
+<link href="css/style.css?v=44" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -71,10 +71,11 @@
   <p id="banner" hidden></p>
   <div id="clockbar" hidden></div>
   <div class="nav">
-    <button id="navnew"><i aria-hidden="true">➕</i><span data-t="nav_new"></span></button><button id="navorders" class="off"><i aria-hidden="true">🧾</i><span data-t="nav_orders"></span></button><button id="navprices" class="off" hidden><i aria-hidden="true">🏷️</i><span data-t="nav_prices"></span></button><button id="navfinance" class="off" hidden><i aria-hidden="true">💰</i><span data-t="nav_finance"></span></button><button id="navstaff" class="off" hidden><i aria-hidden="true">👥</i><span data-t="nav_staff"></span></button>
+    <button id="navnew"><i aria-hidden="true">➕</i><span data-t="nav_new"></span></button><button id="navorders" class="off"><i aria-hidden="true">🧾</i><span data-t="nav_orders"></span></button><button id="navmembers" class="off" hidden></button><button id="navprices" class="off" hidden><i aria-hidden="true">🏷️</i><span data-t="nav_prices"></span></button><button id="navfinance" class="off" hidden><i aria-hidden="true">💰</i><span data-t="nav_finance"></span></button><button id="navstaff" class="off" hidden><i aria-hidden="true">👥</i><span data-t="nav_staff"></span></button>
   </div>
   <div id="newview">
     <div class="col-main">
+      <div id="memberlink" hidden></div>
       <label id="platebox" hidden><span aria-hidden="true">🚗</span><input id="cplate" inputmode="tel" dir="ltr" maxlength="15" autocomplete="off" data-ph="plate" data-al="plate"></label>
       <div class="row2">
         <input id="cname" autocomplete="off">
@@ -108,6 +109,7 @@
   <div id="financeview" hidden></div>
   <div id="settingsview" hidden></div>
   <div id="notesview" hidden></div>
+  <div id="membersview" hidden></div>
   <div id="staffview" hidden><div id="stafflog" class="stack" hidden></div><div id="staffmain" class="stack"><div id="attlink"></div><button id="newcode" data-t="new_code"></button><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div></div>
   <button class="alt adm" data-t="admin_button" hidden></button>
 </section>
@@ -120,7 +122,7 @@
 <button id="update" type="button" data-t="update_ready" hidden></button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=43"></script>
-<script src="js/app.js?v=43"></script>
+<script src="js/strings.js?v=44"></script>
+<script src="js/app.js?v=44"></script>
 </body>
 </html>

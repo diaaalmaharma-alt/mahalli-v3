@@ -1,4 +1,4 @@
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,12 +19,12 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff', 'shopSettings', 'ownSettings', 'readNotes'],
-  staff: ['createOrder', 'viewOrders', 'editOrder', 'ownSettings', 'readNotes']
+  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff', 'shopSettings', 'ownSettings', 'readNotes', 'useMembers'],
+  staff: ['createOrder', 'viewOrders', 'editOrder', 'ownSettings', 'readNotes', 'useMembers']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
 const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
-const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'ownSettings', notes: 'readNotes' };
+const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'ownSettings', notes: 'readNotes', members: 'useMembers' };
 
 /* ===== الاشتراك: سعر واحد بكل المزايا. مدة الاشتراك في قاعدة البيانات ===== */
 const MONTH_PRICE = 5; // دينار
@@ -258,7 +258,7 @@ async function refresh() {
   show('home');
   applyPermissions();
   cleanPhotos();
-  loadNotes(); checkPush(); loadClock();
+  loadNotes(); checkPush(); loadClock(); loadMembers();
   if (noteInLink) { const number = noteInLink[1]; noteInLink = null; history.replaceState(null, '', location.pathname); openFromNote(number); }
   if (can('manageStaff')) db.rpc('list_staff').then(res => { staffNames = Object.fromEntries((res?.data || []).filter(m => m.name).map(m => [m.email, m.name])); });
 }
@@ -297,6 +297,7 @@ function view(name) {
   if (name === 'staff') { $('codebox').hidden = true; closeLog(); staffList(); }
   if (name === 'settings') { settingsPage = null; settings(); }
   if (name === 'notes') openNotes();
+  if (name === 'members') { memberForm = memberOpen = null; members(); }
   if (name === 'prices') { draft = structuredClone(catalog); addingItem = renaming = false; justAdded = new Set(); editor(); }
 }
 
@@ -533,6 +534,8 @@ function resetDue() { dueChanged = false; setDue(day(carOrder() ? 0 : 2)); }
 function drawCar() {
   const only = carOrder(), some = only || bill().items.some(x => x.cat === CARS);
   $('platebox').hidden = !some;
+  $('memberlink').hidden = !(some && shop);
+  if (some && shop) $('memberlink').innerHTML = menuButton('⭐', t('members_title'), memberList.length ? t('members_note', { n: memberList.filter(liveMember).length }) : t('members_offer'), "view('members')");
   $('cname').placeholder = t(only ? 'name_optional' : 'customer_name');
   $('cphone').placeholder = only ? t('phone_optional') : t('phone_short');
   $('cphone').dir = only && !$('cphone').value ? document.documentElement.dir : 'ltr';
@@ -616,6 +619,10 @@ $('cplate').oninput = () => {
   $('label').hidden = true;
   const key = plateKey($('cplate').value);
   if (key.length < 3) return;
+  // المشترك يظهر فوراً مع زر تسجيل الغسلة، دون طلب جديد
+  const subscribed = memberList.filter(m => liveMember(m) && plateKey(m.plate).includes(key)).slice(0, 3);
+  const memberChips = subscribed.map(m => `<button type="button" class="chip member" onclick="washFromOrder(${m.id})">⭐ ${memberName(m)} · ${memberLeft(m)} — ${t('log_wash')}</button>`).join('');
+  $('cust').hidden = !memberChips; $('cust').innerHTML = memberChips;
   custTimer = setTimeout(async () => {
     const mine = ++custLatest;
     try {
@@ -623,8 +630,8 @@ $('cplate').oninput = () => {
       if (mine !== custLatest) return;
       const seen = new Set();
       carsFound = rows.filter(o => !seen.has(plateKey(o.plate)) && seen.add(plateKey(o.plate))).slice(0, 4).map(o => ({ ...o, rows: rows.filter(x => plateKey(x.plate) === plateKey(o.plate)) }));
-      $('cust').hidden = !carsFound.length;
-      $('cust').innerHTML = carsFound.map((o, i) => `<button type="button" class="chip" onclick="pickCar(${i})">${whoIs(o)}</button>`).join('');
+      $('cust').hidden = !carsFound.length && !memberChips;
+      $('cust').innerHTML = memberChips + carsFound.map((o, i) => `<button type="button" class="chip" onclick="pickCar(${i})">${whoIs(o)}</button>`).join('');
     } catch (e) { /* مجرد مساعدة */ }
   }, 300);
 };
@@ -1451,6 +1458,125 @@ let noteInLink = startHash.match(/^#note(?:-(\d+))?$/);
 
 setInterval(loadNotes, 60000);
 document.addEventListener('visibilitychange', loadNotes);
+
+/* ===== اشتراكات غسيل السيارات: كل محل يحدد سعره وعدد غسلاته. الدفعة تُسجَّل في القاعدة طلباً مُسلَّماً، فتدخل المالية ===== */
+let memberList = [], memberForm = null, memberOpen = null, memberSearch = '', memberTab = 'active', memberPay = null;
+const memberDays = m => Math.round((Date.parse(m.ends_on) - Date.parse(shopToday())) / 86400000);
+const liveMember = m => !m.stopped && memberDays(m) >= 0;
+const needsRenewal = m => !m.stopped && (memberDays(m) <= 3 || m.remaining === 0);
+const washedToday = m => m.visits.length > 0 && dateIn(m.visits[0]) === shopToday();
+const memberName = m => whoIs({ plate: m.plate, customer_name: m.name || m.plate });
+const memberLeft = m => m.remaining === null ? t('no_limit') : t('washes_left', { n: m.remaining });
+const owedBy = m => sum(m.owed.map(o => o.rest));
+async function loadMembers() {
+  if (!sectionsOf(catalog).includes(CARS)) return;
+  const { data, error } = await db.rpc('memberships_list');
+  if (error) return error;
+  memberList = data || []; drawCar();
+}
+async function members() {
+  $('membersview').textContent = t('loading');
+  const error = await loadMembers();
+  if (error) { $('membersview').textContent = ''; return fail('error', error); }
+  drawMembers();
+}
+function drawMembers() {
+  const head = winHead(t(memberForm ? memberForm.id ? 'edit_member' : 'new_member' : 'members_title'), memberForm ? 'memberForm=null;drawMembers()' : "view('new')");
+  if (memberForm) { $('membersview').innerHTML = head + memberEditor(); return; }
+  const renew = memberList.filter(needsRenewal).length, tabs = ['active', 'renew', 'stopped'];
+  $('membersview').innerHTML = head + `<button onclick="openMemberForm()">+ ${t('new_member')}</button>`
+    + (memberList.length ? `<input type="search" id="membersearch" placeholder="${t('member_search')}" aria-label="${t('member_search')}" value="${esc(memberSearch)}" oninput="memberSearch=this.value;drawMemberRows()">
+    <div class="tabs three">${tabs.map(k => `<button type="button" class="${k === memberTab ? 'on' : ''}" onclick="memberTab='${k}';drawMembers()">${t('members_' + k)}${k === 'renew' && renew ? `<b class="count">${renew}</b>` : ''}</button>`).join('')}</div>` : `<p class="hint">${t('members_empty')}</p>`)
+    + '<div id="memberrows" class="stack"></div>';
+  drawMemberRows();
+}
+function drawMemberRows() {
+  const key = plateKey(memberSearch), term = memberSearch.trim();
+  const match = m => !term || (key.length > 0 && plateKey(m.plate).includes(key)) || new RegExp(loose(term), 'i').test(m.name) || (digits(term).length > 3 && m.mobile.includes(phoneCore(digits(term))));
+  const inTab = m => term || (memberTab === 'active' ? liveMember(m) : memberTab === 'renew' ? needsRenewal(m) : m.stopped);
+  // من لم تُغسل سيارته اليوم أولاً، ثم الأقدم غسلة
+  const rows = memberList.filter(m => inTab(m) && match(m)).sort((a, b) => (washedToday(a) || a.remaining === 0) - (washedToday(b) || b.remaining === 0) || (Date.parse(a.visits[0] || 0) || 0) - (Date.parse(b.visits[0] || 0) || 0));
+  $('memberrows').innerHTML = rows.map(memberCard).join('') || (memberList.length ? `<p class="hint">${t('no_results')}</p>` : '');
+}
+function memberCard(m) {
+  const live = liveMember(m), done = washedToday(m), owed = owedBy(m), open = memberOpen === m.id, days = memberDays(m);
+  const state = m.stopped ? t('members_stopped') : days < 0 ? t('member_over') : t('until_date', { date: shortDate(m.ends_on) });
+  const paying = memberPay?.id === m.id ? `<div class="actions"><b>${t('how_paid', { amount: (memberPay.kind === 'renew' ? +m.price : owed).toFixed(REGION.decimals) })}</b><button class="main" onclick="payMember('cash')">${t('cash')}</button><button class="main cliq" onclick="payMember('cliq')">${t('cliq')}</button>${memberPay.kind === 'renew' ? `<button class="alt" onclick="payMember(null)">${t('pay_later')}</button>` : ''}<button class="alt icon" aria-label="${t('cancel')}" onclick="memberPay=null;drawMemberRows()">✕</button></div>` : '';
+  const main = live && m.remaining !== 0
+    ? done ? `<div class="sum"><b class="done">✅ ${t('washed_today')}</b><button class="link" onclick="undoWash(${m.id})">${t('undo')}</button></div>` : `<button onclick="washMember(${m.id},this)">🧽 ${t('log_wash')}</button>`
+    : `<button onclick="memberPay={id:${m.id},kind:'renew'};drawMemberRows()">🔄 ${t('renew')} · ${money(+m.price)}</button>`;
+  const text = inArabic(() => { const car = m.plate || m.name; return !live || m.remaining === 0 ? t('member_msg_renew', { shop: shop.shops.name, car, price: money(+m.price) }) : t(done ? 'member_msg_wash' : 'member_msg_info', { shop: shop.shops.name, car, left: memberLeft(m), date: dmy(m.ends_on) }) + (owed > 0 ? t('ready_rest', { amount: money(owed) }) : ''); });
+  return `<div class="panel member${done ? ' washed' : ''}"><div class="sum"><button type="button" class="who" aria-expanded="${open}" onclick="memberOpen=${open ? 'null' : m.id};drawMemberRows()">${memberName(m)}</button><b>${memberLeft(m)}</b></div>
+    <div class="sum"><small class="${days <= 3 || m.stopped ? 'bad' : ''}">${state}</small>${owed > 0 ? `<b class="bad">${t('member_owes', { amount: money(owed) })}</b>` : ''}</div>
+    ${m.note ? `<small class="member-note">📍 ${esc(m.note)}</small>` : ''}
+    ${paying || main}
+    ${owed > 0 && !paying ? `<button class="alt" onclick="memberPay={id:${m.id},kind:'debt'};drawMemberRows()">${t('collect')} ${money(owed)}</button>` : ''}
+    ${m.mobile ? contactRow(m.mobile, text) : ''}
+    ${!open ? '' : `<div class="stack"><span>${t('member_terms', { price: money(+m.price), washes: m.washes === null ? t('no_limit') : t('washes_n', { n: m.washes }), period: t('period_' + m.months) })}</span>
+      <span>${t('last_washes')} ${m.visits.length ? m.visits.slice(0, 10).map(at => shortDate(dateIn(at))).join(LANG === 'ar' ? '، ' : ', ') : '—'}</span>
+      ${live && m.remaining !== 0 ? `<button class="alt" onclick="memberPay={id:${m.id},kind:'renew'};drawMemberRows()">🔄 ${t('renew_early')}</button>` : ''}
+      ${can('cancelOrder') ? `<div class="pay"><button class="alt" onclick="openMemberForm(${m.id})">${t('edit')}</button>${m.stopped ? '' : `<button class="alt danger" onclick="stopMember(${m.id})">${t('stop_member')}</button>`}</div>` : ''}</div>`}</div>`;
+}
+const memberById = id => memberList.find(m => m.id === id);
+async function memberAct(fn, args, done) {
+  say('');
+  try {
+    const { data, error } = await db.rpc(fn, args);
+    if (error) return fail('error', error);
+    memberPay = null; await loadMembers();
+    if (currentView === 'members') drawMembers();
+    say(done(data)); return true;
+  } catch (e) { say(t('offline')); }
+}
+const washText = left => left === null ? t('wash_logged') : t('wash_logged_left', { n: left });
+function washMember(id, btn) { btn.disabled = true; memberAct('membership_wash', { mid: id }, washText).then(ok => { if (!ok) btn.disabled = false; }); }
+async function washFromOrder(id) { if (await memberAct('membership_wash', { mid: id }, washText)) { $('cplate').value = ''; clearCustomer(); } }
+function undoWash(id) { if (confirm(t('confirm_undo_wash'))) memberAct('undo_wash', { mid: id }, () => t('wash_undone')); }
+function stopMember(id) { if (confirm(t('confirm_stop_member', { name: memberById(id).plate || memberById(id).name }))) memberAct('stop_membership', { mid: id }, () => t('member_stopped')); }
+// method = null: التجديد دين
+async function payMember(method) {
+  const { id, kind } = memberPay, m = memberById(id);
+  if (kind === 'renew') return memberAct('renew_membership', { mid: id, paid_now: !!method, method: method || 'cash' }, until => t('member_renewed', { date: dmy(until) }));
+  memberPay = null; say('');
+  for (const o of m.owed) {
+    const { error } = await db.from('orders').update({ paid: +o.total, pay_method: method }).eq('id', o.id).select('id').single();
+    if (error) { await members(); return fail('fail_save_change', error); }
+  }
+  await members(); say(t('member_paid'));
+}
+function openMemberForm(id) {
+  const m = memberById(id);
+  memberForm = m ? { id, name: m.name, mobile: m.mobile, plate: m.plate, price: +m.price, washes: m.washes || '', months: m.months, note: m.note, left: m.remaining ?? '' }
+    : { id: null, name: '', mobile: '', plate: '', price: '', washes: '', months: 1, note: '', pay: 'cash' };
+  say(''); drawMembers(); scrollTo(0, 0);
+}
+function memberEditor() {
+  const f = memberForm, box = (key, attrs) => `<input ${attrs} value="${esc(f[key])}" oninput="memberForm.${key}=this.value">`;
+  const pick = (key, options) => `<select onchange="memberForm.${key}=this.value">${options.map(([v, text]) => `<option value="${v}"${String(f[key]) === String(v) ? ' selected' : ''}>${text}</option>`).join('')}</select>`;
+  return `<div class="panel form"><label>${t('plate')}${box('plate', 'dir="ltr" inputmode="tel" maxlength="15"')}</label>
+    <label>${t('name_optional')}${box('name', 'maxlength="100"')}</label><label>${t('phone_optional')}${box('mobile', `type="tel" dir="ltr" placeholder="${TEXT_VARS.phoneExample}"`)}</label>
+    <div class="row2"><label>${t('member_price')}${box('price', 'type="number" min="0" step="0.5" inputmode="decimal"')}</label><label>${t('member_period')}${pick('months', [1, 3, 6, 12].map(m => [m, t('period_' + m)]))}</label></div>
+    <label>${t('member_washes')}${box('washes', `type="number" min="1" step="1" inputmode="numeric" placeholder="${t('no_limit')}"`)}</label>
+    ${f.id && f.left !== '' ? `<label>${t('member_left_now')}${box('left', 'type="number" min="0" step="1" inputmode="numeric"')}</label>` : ''}
+    <label>${t('member_note')}${box('note', `maxlength="300" placeholder="${t('member_note_example')}"`)}</label>
+    ${f.id ? `<small>${t('member_edit_hint')}</small>` : `<label>${t('member_payment')}${pick('pay', [['cash', t('paid_cash')], ['cliq', t('paid_cliq')], ['later', t('pay_later')]])}</label>`}</div>
+    <button onclick="saveMember(this)">${t('save')}</button>`;
+}
+async function saveMember(btn) {
+  const f = memberForm, plate = cleanPlate(f.plate), name = f.name.trim(), mobile = digits(f.mobile);
+  const price = round(+f.price), washes = String(f.washes).trim() === '' ? null : Math.round(+f.washes);
+  say('');
+  if (!plate && !name) return say(t('need_plate'));
+  if (mobile && !validPhone(mobile)) return say(t('need_phone'));
+  if (String(f.price).trim() === '' || !(price >= 0)) return say(t('need_member_price'));
+  if (washes !== null && !(washes >= 1)) return say(t('need_washes'));
+  btn.disabled = true;
+  const info = { new_name: name, new_mobile: mobile ? intl(mobile) : '', new_plate: plate, new_price: price, new_washes: washes, new_months: +f.months, new_note: f.note.trim() };
+  const form = memberForm; memberForm = null;
+  const ok = f.id ? await memberAct('edit_membership', { mid: f.id, ...info, new_remaining: washes === null || String(f.left).trim() === '' ? null : Math.max(0, Math.round(+f.left)) }, () => t('settings_saved'))
+    : await memberAct('add_membership', { ...info, paid_now: f.pay !== 'later', method: f.pay === 'cliq' ? 'cliq' : 'cash' }, () => t('member_added'));
+  if (!ok) { memberForm = form; btn.disabled = false; }
+}
 
 /* ===== الموظفون ===== */
 let staff = [];

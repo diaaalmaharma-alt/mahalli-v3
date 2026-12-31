@@ -1,4 +1,4 @@
-:root{--v:"43"}
+:root{--v:"44"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -207,3 +207,10 @@ input[type=time]{-webkit-appearance:none;appearance:none;min-width:0;min-height:
 .setup .chip.big{padding:12px 16px;font-size:15px}
 button.add-card:not(.alt){display:grid;place-content:center;justify-items:center;min-height:90px;background:none;border:2px dashed #7cc7c3;color:#0f766e;border-radius:14px;font-size:14px}.add-card i{font-style:normal;font-size:28px;line-height:1.1}
 #platebox{display:flex;align-items:center;gap:8px;background:#ecfeff;border:2px solid #0f766e;border-radius:14px;padding:4px 12px}#platebox span{font-size:26px}#platebox input{border:0;background:none;font-size:22px;font-weight:900;text-align:center;letter-spacing:1px;padding:9px 4px}#platebox input::placeholder{font-size:16px;letter-spacing:0}
+/* ===== اشتراكات الغسيل ===== */
+#navmembers{display:none!important}#membersview{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.panel.member .who{background:none!important;color:inherit;padding:0;font-size:18px;text-align:start}.panel.member.washed{background:#f0fdf4;border-color:#86efac}.done{color:#047857}
+.panel.member .actions{display:flex;flex-wrap:wrap;gap:6px}.panel.member .actions b{flex-basis:100%}.panel.member .actions .icon{flex:0 0 48px}
+.chip.member:not(.on){background:#fef3c7;color:#713f12;border-color:#f59e0b!important;font-weight:900}
+@media (min-width:900px){#membersview{width:100%;max-width:600px;justify-self:center}}
+.member-note{overflow-wrap:anywhere;color:#334155!important}
