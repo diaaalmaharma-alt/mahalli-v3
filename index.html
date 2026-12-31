@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="32">
+<meta name="app-version" content="33">
 <meta name="theme-color" content="#0e7490">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -12,17 +12,33 @@
 <link rel="apple-touch-icon" href="icons/foam-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=32" rel="stylesheet">
+<link href="css/style.css?v=33" rel="stylesheet">
 </head>
 <body>
 <div class="card">
-<header><button id="lang" type="button"></button><img src="icons/foam.svg" alt="" width="56" height="56"><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
+<header><button id="lang" type="button"></button><button id="logout" type="button" data-t="logout_short" hidden></button><img src="icons/foam.svg" alt="" width="56" height="56"><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
 <section id="auth">
-  <input id="email" type="email" data-ph="email" dir="ltr" autocomplete="username">
-  <input id="pass" type="password" data-ph="password" dir="ltr" autocomplete="current-password">
-  <button id="login" data-t="login"></button>
-  <button id="signup" class="alt" data-t="signup"></button>
-  <button id="forgot" class="alt" data-t="forgot"></button>
+  <div id="loginview" class="stack">
+    <h2 data-t="login"></h2>
+    <label><span id="idlabel"></span><input id="email" type="tel" dir="ltr" autocomplete="username"></label>
+    <label><span data-t="password_plain"></span><span class="pw"><input id="pass" type="password" dir="ltr" autocomplete="current-password"><button type="button" class="eye" data-al="show_password" aria-pressed="false">👁</button></span></label>
+    <button id="login" data-t="enter"></button>
+    <div class="links"><button id="forgot" class="link" type="button" data-t="forgot"></button><button id="idmode" class="link" type="button"></button></div>
+    <div id="forgotbox" class="panel" hidden><span data-t="forgot_staff"></span><span data-t="forgot_owner"></span><a id="forgotmail" class="wa mail"></a></div>
+    <p class="or"><span data-t="new_here"></span></p>
+    <button id="gosignup" class="outline" type="button" data-t="new_subscriber"></button>
+  </div>
+  <div id="signupview" class="stack" hidden>
+    <div class="win-head"><button id="gologin" class="back" type="button" data-al="back"></button><h2 data-t="new_subscriber"></h2></div>
+    <div class="tabs two"><button id="asowner" type="button"><i aria-hidden="true">🏪</i><span data-t="as_owner"></span></button><button id="asstaff" type="button"><i aria-hidden="true">👤</i><span data-t="as_staff"></span></button></div>
+    <label id="sushopbox"><span data-t="shop_name"></span><input id="sushop" data-ph="shop_name_example" maxlength="60"></label>
+    <label id="sucodebox"><span data-t="invite_code"></span><input id="sucode" maxlength="8" dir="ltr" autocomplete="off" autocapitalize="characters"><small class="hint" data-t="invite_hint"></small></label>
+    <label><span data-t="your_name"></span><input id="suname" maxlength="60" autocomplete="name"></label>
+    <label><span data-t="phone_label"></span><input id="suphone" type="tel" dir="ltr" autocomplete="username"></label>
+    <label><span data-t="choose_password"></span><span class="pw"><input id="supass" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="eye" data-al="show_password" aria-pressed="false">👁</button></span><small class="hint" data-t="password_hint"></small></label>
+    <button id="signup"></button>
+    <small id="suhint" class="hint" data-t="trial_hint"></small>
+  </div>
 </section>
 <section id="recover" hidden>
   <b data-t="new_password_title"></b>
@@ -42,7 +58,6 @@
   <input id="invite" data-ph="invite_code" maxlength="8" dir="ltr" autocomplete="off">
   <button id="join" data-t="join_shop"></button>
   <button class="alt adm" data-t="admin_button" hidden></button>
-  <button class="alt out" data-t="logout"></button>
 </section>
 <section id="pending" hidden>
   <b id="pendingname"></b>
@@ -50,12 +65,10 @@
   <a id="pendingcontact" class="wa" target="_blank" rel="noopener" data-t="contact_us"></a>
   <button id="recheck" data-t="recheck"></button>
   <button class="alt adm" data-t="admin_button" hidden></button>
-  <button class="alt out" data-t="logout"></button>
 </section>
 <section id="home" hidden>
-  <div class="sum"><h2 id="title"></h2><button id="navsettings" class="off" hidden><span aria-hidden="true">⚙️</span> <span data-t="nav_settings"></span></button></div>
+  <div class="sum"><h2 id="title"></h2><span class="corner"><button id="navnotes" class="off" data-al="nav_notes" hidden><span aria-hidden="true">🔔</span><b id="badge" hidden></b></button><button id="navsettings" class="off" data-al="nav_settings" hidden><span aria-hidden="true">⚙️</span></button></span></div>
   <p id="banner" hidden></p>
-  <div id="subscribe" class="panel" hidden></div>
   <div class="nav">
     <button id="navnew"><i aria-hidden="true">➕</i><span data-t="nav_new"></span></button><button id="navorders" class="off"><i aria-hidden="true">🧾</i><span data-t="nav_orders"></span></button><button id="navprices" class="off" hidden><i aria-hidden="true">🏷️</i><span data-t="nav_prices"></span></button><button id="navfinance" class="off" hidden><i aria-hidden="true">💰</i><span data-t="nav_finance"></span></button><button id="navstaff" class="off" hidden><i aria-hidden="true">👥</i><span data-t="nav_staff"></span></button>
   </div>
@@ -75,10 +88,10 @@
     <div class="col-side">
       <div id="bill" hidden><div id="lines"></div></div>
       <div class="fields">
+        <label class="full"><span data-t="due_date"></span><select id="due"></select></label>
         <label><span data-t="discount_input"></span><input id="disc" type="number" min="0" step="0.25"></label>
         <label><span data-t="paid_input"></span><input id="paid" type="number" min="0" step="0.25"></label>
-        <label><span data-t="pay_method"></span><select id="method"><option value="cash" data-t="cash"></option><option value="cliq" data-t="cliq"></option></select></label>
-        <label><span data-t="due_date"></span><input id="due" type="date"></label>
+        <label class="full"><span data-t="pay_method"></span><select id="method"><option value="cash" data-t="cash"></option><option value="cliq" data-t="cliq"></option></select></label>
       </div>
       <div class="bar">
         <div id="label" class="cloth" hidden></div>
@@ -91,23 +104,20 @@
   <div id="pricesview" hidden><div id="editor" style="display:grid;gap:8px"></div><button id="saveprices" data-t="save_prices"></button></div>
   <div id="financeview" hidden></div>
   <div id="settingsview" hidden></div>
-  <div id="staffview" hidden><button id="newcode" data-t="new_code"></button><p id="planinfo" class="hint"></p><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div>
+  <div id="notesview" hidden></div>
+  <div id="staffview" hidden><button id="newcode" data-t="new_code"></button><div id="codebox" hidden><b id="code" style="display:block"></b><small data-t="code_hint"></small></div><b data-t="staff_title"></b><div id="staff" style="display:grid;gap:8px"></div></div>
   <button class="alt adm" data-t="admin_button" hidden></button>
-  <button class="alt out" data-t="logout"></button>
 </section>
 <section id="admin" hidden>
-  <h2 data-t="admin_button"></h2>
-  <div class="panel form"><b data-t="contact_title"></b><small data-t="contact_hint"></small><label><span data-t="contact_whatsapp"></span><input id="setwa" type="tel" dir="ltr" data-ph="phone_short" autocomplete="off"></label><label><span data-t="contact_cliq"></span><input id="setcliq" dir="ltr" maxlength="40" autocomplete="off"></label><button id="savecontact" data-t="save"></button></div>
-  <div id="income" class="panel"></div>
-  <div id="shops"></div>
-  <button id="back" class="alt" data-t="back"></button>
+  <div class="win-head"><button id="back" class="back" type="button" data-al="back"></button><h2 id="admintitle"></h2></div>
+  <div id="adminbody" class="stack"></div>
 </section>
 <small id="version"></small>
 <p id="msg" role="status"></p>
 <button id="update" type="button" data-t="update_ready" hidden></button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=32"></script>
-<script src="js/app.js?v=32"></script>
+<script src="js/strings.js?v=33"></script>
+<script src="js/app.js?v=33"></script>
 </body>
 </html>

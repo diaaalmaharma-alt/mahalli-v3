@@ -1,4 +1,4 @@
-const APP_VERSION = '32';
+const APP_VERSION = '33';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -19,15 +19,15 @@ const db = supabase.createClient('https://niuakmzrqlnacwntjljd.supabase.co', 'sb
 
 /* ===== الصلاحيات: مكان واحد. الحماية الحقيقية في قاعدة البيانات (RLS)، وهذا لترتيب الشاشة فقط ===== */
 const ROLE_PERMISSIONS = {
-  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff', 'shopSettings'],
-  staff: ['createOrder', 'viewOrders', 'editOrder']
+  owner: ['createOrder', 'viewOrders', 'editOrder', 'deletePhotos', 'eraseCustomer', 'viewEdits', 'cancelOrder', 'editPrices', 'viewFinance', 'recordMoney', 'manageStaff', 'inviteStaff', 'shopSettings', 'ownSettings', 'readNotes'],
+  staff: ['createOrder', 'viewOrders', 'editOrder', 'ownSettings', 'readNotes']
 };
 const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recordMoney'];
 const can = action => !!shop && ROLE_PERMISSIONS[shop.role].includes(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
-const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'shopSettings' };
+const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'ownSettings', notes: 'readNotes' };
 
-/* ===== الاشتراك: للعرض فقط. حد الموظفين ومدة التجربة في قاعدة البيانات ===== */
-const PLAN_PRICES = { basic: 5, plus: 10 }; // دينار في الشهر
+/* ===== الاشتراك: سعر واحد بكل المزايا. مدة الاشتراك في قاعدة البيانات ===== */
+const MONTH_PRICE = 5; // دينار
 const CONTACT_EMAIL = 'mahallipro@gmail.com';
 // رقم واتساب واسم كليك من قاعدة البيانات (يكتبهما المدير من شاشته)، وليسا في الشيفرة
 let contact = { whatsapp: '', cliq: '' };
@@ -35,21 +35,22 @@ async function loadContact() {
   const { data } = await db.from('app_contact').select('whatsapp, cliq').maybeSingle();
   if (data) contact = data;
 }
-const priceOf = plan => PLAN_PRICES[plan] + ' ' + currency();
-const contactLink = write => { const text = inArabic(write); return contact.whatsapp ? wa(contact.whatsapp, text) : `mailto:${CONTACT_EMAIL}?body=${encodeURIComponent(text)}`; };
-let subPlan = null; // null: النافذة مغلقة
-function openSubscribe() { subPlan = subPlan ? null : shop.shops.plan === 'plus' ? 'plus' : 'basic'; drawSubscribe(); }
-function pickPlan(plan) { subPlan = plan; drawSubscribe(); }
-function drawSubscribe() {
-  $('subscribe').hidden = !subPlan;
-  if (!subPlan) return;
-  const price = priceOf(subPlan);
-  $('subscribe').innerHTML = `<b>${t('subscribe')}</b>
-    <div class="tabs" style="grid-template-columns:repeat(2,1fr)">${Object.keys(PLAN_PRICES).map(p => `<button class="${p === subPlan ? 'on' : ''}" onclick="pickPlan('${p}')">${t('plan_' + p)}<br>${priceOf(p)}</button>`).join('')}</div>
-    <small>${t('plan_desc_' + subPlan)}</small>
-    ${contact.cliq ? `<span>${t('pay_to', { price })}</span><div class="sum"><b id="cliqname" dir="ltr">${esc(contact.cliq)}</b><button class="alt" onclick="copyCliq()">${t('copy')}</button></div>` : ''}
-    <a class="wa" target="_blank" rel="noopener" href="${esc(contactLink(() => t('subscribe_message', { shop: shop.shops.name, plan: t('plan_' + subPlan), price: priceOf(subPlan) })))}">${t(contact.whatsapp ? 'send_whatsapp' : 'send_email')}</a>
-    <small>${t('subscribe_note')}</small>`;
+const mailLink = text => `mailto:${CONTACT_EMAIL}?body=${encodeURIComponent(text)}`;
+const contactLink = write => { const text = inArabic(write); return contact.whatsapp ? wa(contact.whatsapp, text) : mailLink(text); };
+const daysText = () => shop.days > 3000 ? t('days_forever')
+  : shop.expired ? t(shop.shops.plan === 'trial' ? 'trial_over' : 'sub_over')
+  : shop.days === 0 ? t('days_last') : t(shop.shops.plan === 'trial' ? 'trial_left' : 'sub_left', { days: shop.days });
+const priceText = () => MONTH_PRICE + ' ' + currency();
+function subscribePage() {
+  const step = (n, html) => `<div class="step"><i>${n}</i><div>${html}</div></div>`;
+  return `<div class="panel big"><span>${t('month_price')}</span><b>${priceText()}</b><small>${t('price_includes')}</small></div>
+    <p class="hint">${daysText()}</p>
+    <div class="panel"><b>${t('how_subscribe')}</b>
+      ${step(1, contact.cliq ? `${t('step_pay', { price: priceText() })}<div class="sum copy"><b id="cliqname" dir="ltr">${esc(contact.cliq)}</b><button class="alt" onclick="copyCliq()">${t('copy')}</button></div>` : t('step_ask'))}
+      ${step(2, t('step_photo'))}
+      ${step(3, `${t('step_send')}<a class="wa" target="_blank" rel="noopener" href="${esc(contactLink(() => t('subscribe_message', { shop: shop.shops.name, price: priceText() })))}">${t(contact.whatsapp ? 'send_whatsapp' : 'send_email')}</a>`)}
+      ${step(4, t('step_done'))}</div>
+    <p class="hint">${t('early_note')}</p>`;
 }
 async function copyCliq() {
   try { await navigator.clipboard.writeText(contact.cliq); say(t('copied')); }
@@ -65,13 +66,13 @@ const catName = id => t(CATEGORIES[id]);
 const CARPET_ICON = '<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 1v22M29 1v22" stroke="#f59e0b" stroke-width="3" stroke-dasharray="1.5 1.5"/><rect x="5" y="2" width="22" height="20" rx="1" fill="#be123c"/><rect x="8" y="5" width="16" height="14" fill="none" stroke="#fde68a" stroke-width="1.5"/><path d="M16 7l5 5-5 5-5-5z" fill="#fde68a"/></svg>';
 const CAT_ICONS = { 'ملابس': '👔', [CARPETS]: CARPET_ICON, 'كنب': '🛋️', 'سيارات': '🚗' };
 const ITEM_ICONS = [[/بنطلون|بنطال|جينز/, '👖'], [/بدلة|جاكيت|معطف/, '🧥'], [/فستان|عباءة|عباية|ثوب/, '👗'], [/بلوزة|تيشيرت/, '👕'], [/حذاء|بوط/, '👟'],
-  [/حرام|بطانية|لحاف|شرشف|مخدة|فرشة/, '🛏️'], [/ستارة|برداية|ستائر/, '🪟'], [/دفع رباعي|جيب|باص/, '🚙'], [/VIP/i, '✨']];
+  [/حرام|بطانية|لحاف|شرشف|مخدة|فرشة/, '🛏️'], [/ستارة|برداية|ستائر/, '🪟'], [/دفع رباعي|جيب|باص/, '🚙'], [/VIP/i, '✨'], [/زيت|زيوت/, '🛢️'], [/دراي كلين سيارة|تنظيف داخلي/, '🧽']];
 const itemIcon = (name, cat) => (ITEM_ICONS.find(([p]) => p.test(name)) || [])[1] || CAT_ICONS[cat] || '';
 // أسعار تجريبية للمحل الذي لم يحفظ أسعاره بعد
 const DEFAULTS = {
   items: [['قميص',0.75,'ملابس'],['بنطلون',1,'ملابس'],['بدلة',3,'ملابس'],['عباءة',2,'ملابس'],
     ['مقعد كنب',4,'كنب'],['كنبة ثلاثة مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
-    ['غسيل سيارة صغيرة',3,'سيارات'],['غسيل سيارة دفع رباعي',4,'سيارات'],['غسيل VIP',8,'سيارات']].map(([name, price, cat]) => ({ name, price, cat })),
+    ['غسيل سيارة صغيرة',3,'سيارات'],['غسيل سيارة دفع رباعي',4,'سيارات'],['غسيل VIP',8,'سيارات'],['دراي كلين سيارة',25,'سيارات'],['تغيير زيت',15,'سيارات']].map(([name, price, cat]) => ({ name, price, cat })),
   rate: 1.25, // سعر متر السجاد
   sizes: [[2,3],[3,4],[4,4],[4,5]]
 };
@@ -102,7 +103,7 @@ function inArabic(write) { const old = LANG; setLang('ar'); try { return write()
 // أسماء الأصناف تُحفظ بالعربية. بالإنجليزية نعرض الاسم الذي كتبه المالك، أو ترجمة الأصناف الشائعة
 const ITEM_EN = { 'قميص': 'Shirt', 'بنطلون': 'Trousers', 'بنطال': 'Trousers', 'جينز': 'Jeans', 'بدلة': 'Suit', 'عباءة': 'Abaya', 'عباية': 'Abaya', 'فستان': 'Dress', 'ثوب': 'Thobe', 'دشداشة': 'Thobe', 'جاكيت': 'Jacket', 'معطف': 'Coat', 'بلوزة': 'Blouse', 'تيشيرت': 'T-shirt', 'تنورة': 'Skirt', 'حذاء': 'Shoes', 'بوط': 'Shoes', 'شماغ': 'Shemagh',
   'حرام': 'Blanket', 'بطانية': 'Blanket', 'لحاف': 'Duvet', 'شرشف': 'Bed sheet', 'مخدة': 'Pillow', 'فرشة': 'Mattress', 'ستارة': 'Curtain', 'برداية': 'Curtain',
-  'مقعد كنب': 'Sofa seat', 'كنبة ثلاثة مقاعد': '3-seat sofa', 'كنب زاوية': 'Corner sofa', 'غسيل سيارة صغيرة': 'Small car wash', 'غسيل سيارة دفع رباعي': 'SUV wash', 'غسيل VIP': 'VIP wash' };
+  'مقعد كنب': 'Sofa seat', 'كنبة ثلاثة مقاعد': '3-seat sofa', 'كنب زاوية': 'Corner sofa', 'غسيل سيارة صغيرة': 'Small car wash', 'غسيل سيارة دفع رباعي': 'SUV wash', 'غسيل VIP': 'VIP wash', 'دراي كلين سيارة': 'Car dry clean', 'تغيير زيت': 'Oil change' };
 const itemName = name => LANG === 'ar' ? name : catalog.items.find(x => x.name === name)?.en || ITEM_EN[name] || name;
 const lineName = x => LANG === 'ar' ? x.name : x.l && x.w ? carpetName(x.l, x.w) : itemName(x.name);
 const customerName = name => name === STRINGS.ar.erased_name ? t('erased_name') : name;
@@ -112,7 +113,7 @@ const $ = id => document.getElementById(id);
 const say = text => $('msg').textContent = text;
 $('msg').onclick = () => say('');
 const fail = (key, error) => say(t(key, { reason: errText(error) }));
-const show = id => (document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
+const show = id => ($('logout').hidden = id === 'auth' || id === 'recover', document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
 const round = v => Math.round(v * 100) / 100;
 const money = v => v.toFixed(REGION.decimals) + ' ' + currency();
 const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -163,6 +164,7 @@ const receiptSms = o => sms(o.customer_phone, inArabic(() => t('receipt_sms', { 
 function translatePage() {
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
   document.querySelectorAll('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
+  document.querySelectorAll('[data-al]').forEach(el => el.setAttribute('aria-label', t(el.dataset.al)));
   document.title = t('app_title');
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
   $('version').textContent = t('version', { v: APP_VERSION });
@@ -170,6 +172,19 @@ function translatePage() {
 }
 
 /* ===== الحساب والمحل ===== */
+/* الحساب المسجل بالهاتف يُحفظ بالشكل 9627XXXXXXXX@phone.invalid، ونعرضه للناس رقماً محلياً */
+const PHONE_LOGIN = '@phone.invalid';
+const localPhone = n => n.startsWith(REGION.countryCode) ? REGION.trunkPrefix + n.slice(REGION.countryCode.length) : '+' + n;
+const isPhoneLogin = email => !!email && email.endsWith(PHONE_LOGIN);
+const loginName = email => isPhoneLogin(email) ? localPhone(email.slice(0, -PHONE_LOGIN.length)) : email || '';
+let staffNames = {}; // حساب الموظف ← اسمه
+const personName = email => staffNames[email] || loginName(email);
+// دالة الخادم ترجع الخطأ داخل الجواب
+async function accounts(body) {
+  const { data, error } = await db.functions.invoke('accounts', { body });
+  return { data, error: error || (data?.error ? { message: data.error } : null) };
+}
+
 let shop, cat = 'ملابس', qty = {}, carpets = {}, catalog, draft;
 
 async function refresh() {
@@ -181,7 +196,10 @@ async function refresh() {
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
   const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages)').maybeSingle();
   if (error) return fail('fail_shop', error);
-  if (!data) return show('newshop');
+  if (!data) {
+    if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
+    return show('newshop');
+  }
   const until = data.shops.active_until;
   if (data.role === 'owner') await loadContact();
   if (!until) {
@@ -200,19 +218,17 @@ async function refresh() {
   show('home');
   applyPermissions();
   cleanPhotos();
+  loadNotes();
+  if (can('manageStaff')) db.rpc('list_staff').then(res => { staffNames = Object.fromEntries((res?.data || []).filter(m => m.name).map(m => [m.email, m.name])); });
 }
 
 function applyPermissions() {
   for (const [name, action] of Object.entries(VIEWS)) $('nav' + name).hidden = !can(action);
   $('newcode').hidden = !can('inviteStaff');
-  const owner = shop.role === 'owner', trial = shop.shops.plan === 'trial';
-  $('banner').hidden = !(shop.expired || (owner && (trial || shop.days <= 7)));
-  // الأسعار وطريقة التواصل للمالك فقط، عند قرب الانتهاء أو بعده
-  $('banner').innerHTML = (shop.expired ? t(trial ? 'banner_trial_over' : 'banner_expired')
-    : shop.days === 0 ? t(trial ? 'banner_trial_last' : 'banner_last_day') : t(trial ? 'banner_trial' : 'banner_days', { days: shop.days }))
-    + (owner ? `<br><button onclick="openSubscribe()">${t('subscribe')}</button>` : '');
-  subPlan = null; drawSubscribe();
-  $('planinfo').textContent = t('plan_info', { plan: t('plan_' + shop.shops.plan) }) + (shop.shops.plan === 'basic' ? ' ' + t('plan_basic_limit') : '');
+  // عدد الأيام في الإشعارات والإعدادات. هنا فقط عند التوقف، ليعرف المستخدم لماذا لا يضيف طلباً
+  $('banner').hidden = !shop.expired;
+  $('banner').innerHTML = t(shop.shops.plan === 'trial' ? 'banner_trial_over' : 'banner_expired')
+    + (shop.role === 'owner' ? `<br><button onclick="openSettings('sub')">${t('subscribe')}</button>` : '');
   if (!can('createOrder')) view('orders');
 }
 
@@ -238,29 +254,80 @@ function view(name) {
   if (name === 'orders') load();
   if (name === 'finance') { finWindow = finForm = paying = null; finance(); }
   if (name === 'staff') { $('codebox').hidden = true; staffList(); }
-  if (name === 'settings') settings();
+  if (name === 'settings') { settingsPage = null; settings(); }
+  if (name === 'notes') openNotes();
   if (name === 'prices') { draft = structuredClone(catalog); editor(); }
 }
 
 $('lang').onclick = () => {
   setLang(LANG === 'ar' ? 'en' : 'ar');
   try { localStorage.setItem('lang', LANG); } catch (e) { /* تبقى لهذه الجلسة */ }
-  say(''); translatePage(); drawTags(); drawNewPhotos(); draw();
+  say(''); translatePage(); drawAuth(); setDue($('due').value); drawTags(); drawNewPhotos(); draw();
   if (shop) { applyPermissions(); if (!$('home').hidden) view(currentView); }
-  if (!$('admin').hidden) { adminList(); drawIncome(); }
+  if (!$('admin').hidden) drawAdmin();
 };
-const creds = () => ({ email: $('email').value.trim(), password: $('pass').value });
-$('login').onclick = e => run(e.target, () => db.auth.signInWithPassword(creds()));
-$('signup').onclick = e => {
-  if (creds().password.length < 8) return say(t('password_short'));
+/* ===== الدخول والتسجيل: شاشتان منفصلتان ===== */
+let byPhone = true, newRole = 'owner';
+try { byPhone = localStorage.getItem('login-by') !== 'email'; } catch (e) { /* الهاتف هو الأصل */ }
+function drawAuth() {
+  $('idlabel').textContent = t(byPhone ? 'phone_label' : 'email');
+  $('email').type = byPhone ? 'tel' : 'email';
+  $('email').placeholder = $('suphone').placeholder = byPhone ? TEXT_VARS.phoneExample : 'name@gmail.com';
+  $('suphone').placeholder = TEXT_VARS.phoneExample;
+  $('idmode').textContent = t(byPhone ? 'use_email' : 'use_phone');
+  $('forgotmail').textContent = '✉️ ' + CONTACT_EMAIL;
+  $('forgotmail').href = mailLink(inArabic(() => t('forgot_message')));
+  const owner = newRole === 'owner';
+  $('asowner').className = owner ? 'on' : ''; $('asstaff').className = owner ? '' : 'on';
+  $('sushopbox').hidden = $('suhint').hidden = !owner; $('sucodebox').hidden = owner;
+  $('signup').textContent = t(owner ? 'start_trial' : 'join_shop');
+}
+function authView(signup) { say(''); $('loginview').hidden = signup; $('signupview').hidden = !signup; $('forgotbox').hidden = true; scrollTo(0, 0); }
+$('gosignup').onclick = () => authView(true);
+$('gologin').onclick = () => authView(false);
+$('asowner').onclick = () => { newRole = 'owner'; drawAuth(); };
+$('asstaff').onclick = () => { newRole = 'staff'; drawAuth(); };
+$('idmode').onclick = () => { byPhone = !byPhone; $('email').value = ''; $('forgotbox').hidden = true; say(''); drawAuth(); };
+document.querySelectorAll('.eye').forEach(b => b.onclick = () => {
+  const box = b.previousElementSibling, hidden = box.type === 'password';
+  box.type = hidden ? 'text' : 'password'; b.setAttribute('aria-pressed', hidden);
+});
+const phoneLogin = value => intl(value) + PHONE_LOGIN;
+$('login').onclick = e => {
+  const id = $('email').value.trim(), password = $('pass').value;
+  if (!id || !password) return say(t(byPhone ? 'need_login_phone' : 'need_login_email'));
+  if (byPhone && !validPhone(id)) return say(t('need_phone'));
   run(e.target, async () => {
-    const res = await db.auth.signUp({ ...creds(), options: { emailRedirectTo: appUrl } });
-    if (!res.error && !res.data.session) say(t('check_email_confirm'));
+    const res = await db.auth.signInWithPassword({ email: byPhone ? phoneLogin(id) : id, password });
+    if (!res.error) { $('pass').value = ''; try { localStorage.setItem('login-by', byPhone ? 'phone' : 'email'); } catch (e) { /* اختياري */ } }
+    return res;
+  });
+};
+$('signup').onclick = e => {
+  const owner = newRole === 'owner', shopName = $('sushop').value.trim(), code = $('sucode').value.trim(), name = $('suname').value.trim();
+  const phone = $('suphone').value, password = $('supass').value;
+  if (owner && !shopName) return say(t('need_shop_name'));
+  if (!owner && !code) return say(t('need_code'));
+  if (!name) return say(t('need_your_name'));
+  if (!digits(phone) || !validPhone(phone)) return say(t('need_phone'));
+  if (password.length < 8) return say(t('password_short'));
+  run(e.target, async () => {
+    let res = await accounts({ action: 'signup', phone: intl(phone), password, ...(!owner && { invite: code }) });
+    if (res.error) return res;
+    res = await db.auth.signInWithPassword({ email: phoneLogin(phone), password });
+    if (res.error) return res;
+    try { localStorage.setItem('login-by', 'phone'); } catch (e) { /* اختياري */ }
+    res = owner ? await db.rpc('create_shop', { shop_name: shopName, owner_name: name, owner_phone: intl(phone) })
+      : await db.rpc('join_shop', { invite_code: code, person_name: name });
+    $('supass').value = '';
+    if (res.error) await refresh(); // الحساب جاهز: تظهر شاشة إكمال التسجيل مع سبب الخطأ
     return res;
   });
 };
 $('forgot').onclick = e => {
-  const { email } = creds();
+  say('');
+  if (byPhone) return $('forgotbox').hidden = !$('forgotbox').hidden;
+  const email = $('email').value.trim();
   if (!email) return say(t('reset_needs_email'));
   run(e.target, async () => {
     const res = await db.auth.resetPasswordForEmail(email, { redirectTo: appUrl });
@@ -342,8 +409,19 @@ function draw() {
   totals();
 }
 $('disc').oninput = $('paid').oninput = totals;
+// موعد التسليم: عدد أيام بدل التقويم
+const DUE_DAYS = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30];
+const shortDate = d => `${new Date(d + 'T12:00').toLocaleDateString(LANG === 'ar' ? 'ar' : 'en-GB', { weekday: 'long' })} ${+d.slice(8)}/${+d.slice(5, 7)}`;
+const dueLabel = n => n === 0 ? t('due_today') : n === 1 ? t('due_tomorrow') : n === 2 ? t('due_two') : t(n > 10 ? 'due_many' : 'due_days', { n });
+function dueOptions(chosen) {
+  const days = DUE_DAYS.map(n => [day(n), n]);
+  // موعد قديم أو خارج القائمة يبقى ظاهراً كما هو
+  return (days.some(([d]) => d === chosen) ? '' : `<option value="${chosen || ''}" selected>${chosen ? shortDate(chosen) : '—'}</option>`)
+    + days.map(([d, n]) => `<option value="${d}"${d === chosen ? ' selected' : ''}>${dueLabel(n)} · ${shortDate(d)}</option>`).join('');
+}
 let dueChanged = false;
-function resetDue() { dueChanged = false; $('due').min = day(); $('due').value = day(2); }
+function setDue(value) { $('due').innerHTML = dueOptions(value); }
+function resetDue() { dueChanged = false; setDue(day(2)); }
 $('due').onchange = () => dueChanged = true;
 $('save').onclick = async () => {
   const name = $('cname').value.trim(), phone = digits($('cphone').value), b = bill(), due = $('due').value;
@@ -730,7 +808,7 @@ function historyView(o) {
     const rows = [['customer_name', a.name, b.name], ['phone_label', a.phone, b.phone], ['items_label', lines(a), lines(b)],
       ['discount', money(+a.discount), money(+b.discount)], ['total', money(+a.total), money(+b.total)], ['paid_label', money(+a.paid), money(+b.paid)]]
       .filter(([, x, y]) => x !== y);
-    return `<div class="history"><b><bdi>${esc(email || t('unknown_person'))}</bdi> · <bdi>${new Date(edited_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short', timeZone: REGION.timeZone })}</bdi></b>${rows.map(([key, x, y]) => `<span>${t(key)}: <s><bdi>${esc(x)}</bdi></s> ${LANG === 'ar' ? '←' : '→'} <bdi>${esc(y)}</bdi></span>`).join('')}</div>`;
+    return `<div class="history"><b><bdi>${esc(personName(email) || t('unknown_person'))}</bdi> · <bdi>${new Date(edited_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short', timeZone: REGION.timeZone })}</bdi></b>${rows.map(([key, x, y]) => `<span>${t(key)}: <s><bdi>${esc(x)}</bdi></s> ${LANG === 'ar' ? '←' : '→'} <bdi>${esc(y)}</bdi></span>`).join('')}</div>`;
   }).join('');
 }
 function card(o) {
@@ -757,7 +835,7 @@ function card(o) {
       <div id="photos${o.id}" class="photos">${photosView(o)}</div>
       ${piecesLine(o.items) ? `<b>${piecesLine(o.items)}</b>` : ''}
       <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>
-      ${open ? `<label>${t('due_date')}: <input type="date" value="${o.due_date || ''}" onchange="if (this.value > '2000') change(${o.id},{due_date:this.value})"></label>` : ''}
+      ${open ? `<label>${t('due_date')}: <select onchange="if (this.value) change(${o.id},{due_date:this.value})">${dueOptions(o.due_date)}</select></label>` : ''}
       ${open && rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>
       <button class="alt" onclick="change(${o.id},{status:'delivered'})">${t('deliver_debt')}</button>` : ''}
       ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
@@ -811,13 +889,19 @@ async function change(id, patch, confirmed = false) {
 }
 
 /* ===== الأسعار ===== */
+// أصناف شائعة ليست في قائمة المحل: لمسة تضيف الاسم، والمحل يكتب سعره
+const suggestions = c => {
+  const missing = DEFAULTS.items.filter(x => x.cat === c && !draft.items.some(y => y.name.trim() === x.name));
+  return missing.length ? `<div class="chips">${missing.map(x => `<button type="button" class="chip" onclick="suggest('${x.name}','${c}')">+ ${esc(itemName(x.name))}</button>`).join('')}</div>` : '';
+};
+function suggest(name, cat) { draft.items.push({ name, price: 0, cat }); editor(); say(t('write_price', { name: itemName(name) })); }
 let showEnglish = false; // أسماء إنجليزية اختيارية، مخفية حتى لا تزدحم الشاشة
 function editor() {
   const num = (value, label, set) => `<input type="number" min="0" step="any" aria-label="${label}" placeholder="${label}" value="${value}" oninput="${set}=+this.value">`;
   const del = (name, i) => `<button class="alt" aria-label="${t('delete')}" onclick="${name}.splice(${i},1);editor()">✕</button>`;
   $('editor').innerHTML = `<button class="alt" aria-pressed="${showEnglish}" onclick="showEnglish=!showEnglish;editor()">🌐 ${t('en_names')}</button>` + Object.keys(CATEGORIES).filter(c => c !== CARPETS).map(c => `<b>${catName(c)}</b>`
     + draft.items.map((x, i) => x.cat !== c ? '' : `<div class="edit"><input aria-label="${t('edit_item_name')}" placeholder="${t('edit_item_name')}" maxlength="40" value="${esc(x.name)}" oninput="draft.items[${i}].name=this.value">${num(x.price || '', t('edit_price'), `draft.items[${i}].price`)}${del('draft.items', i)}${showEnglish ? `<input class="en" dir="ltr" maxlength="40" aria-label="${t('en_name')}" placeholder="${esc(ITEM_EN[x.name] || t('en_name'))}" value="${esc(x.en || '')}" oninput="draft.items[${i}].en=this.value">` : ''}</div>`).join('')
-    + `<button class="alt" onclick="draft.items.push({name:'',price:0,cat:'${c}'});editor()">${t('new_item', { cat: catName(c) })}</button>`).join('')
+    + `<button class="alt" onclick="draft.items.push({name:'',price:0,cat:'${c}'});editor()">${t('new_item', { cat: catName(c) })}</button>${suggestions(c)}`).join('')
     + `<b>${t('rate_label')}</b>${num(draft.rate || '', t('rate'), 'draft.rate')}<b>${t('sizes_label')}</b>`
     + draft.sizes.map(([l, w], i) => `<div class="edit size">${num(l || '', t('length'), `draft.sizes[${i}][0]`)}${num(w || '', t('width'), `draft.sizes[${i}][1]`)}${del('draft.sizes', i)}</div>`).join('')
     + `<button class="alt" onclick="draft.sizes.push([0,0]);editor()">${t('new_size')}</button>`;
@@ -861,6 +945,8 @@ async function finance() {
 }
 function setPeriod(p) { period = p; finForm = null; finance(); }
 function openWindow(name) { finWindow = name; finForm = paying = null; say(''); drawFinance(); scrollTo(0, 0); }
+// رأس كل شاشة داخلية: سهم رجوع يبقى ظاهراً فوق أثناء النزول
+const winHead = (title, back) => `<div class="win-head"><button type="button" class="back" aria-label="${t('back')}" onclick="${back}"></button><h2>${title}</h2></div>`;
 const finRow = (label, value, cls = '') => `<div class="sum row ${cls}${value.startsWith('-') ? ' bad' : ''}"><span>${label}</span><b dir="auto">${value}</b></div>`;
 const periodTabs = () => `<div class="tabs periods">${PERIODS.map(p => `<button class="${p === period ? 'on' : 'alt'}" onclick="setPeriod('${p}')">${t('period_' + p)}</button>`).join('')}</div>`;
 const revenueTotal = () => sum(Object.values(fin.revenue));
@@ -873,7 +959,7 @@ function drawFinance() {
     ? periodTabs()
       + `<div class="stats"><span>${t('fin_today_orders')}: <b>${fin.today_orders}</b></span><span class="${fin.late ? 'bad' : ''}">${t('fin_late')}: <b>${fin.late}</b></span></div>`
       + `<div class="tiles">${tile('box', '💵', fin.box === null ? t('box_unset') : money(+fin.box))}${tile('revenue', '📈', money(revenueTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('debts', '⏳', money(debtsTotal()))}</div>`
-    : `<div class="win-head"><button class="alt" onclick="openWindow(null)">→ ${t('back')}</button><b>${t('win_' + finWindow)}</b></div>`
+    : `${winHead(t('win_' + finWindow), 'openWindow(null)')}`
       + (finWindow === 'debts' ? '' : periodTabs())
       + { box: boxWindow, revenue: revenueWindow, expenses: expensesWindow, debts: debtsWindow }[finWindow]();
 }
@@ -897,7 +983,7 @@ function peoplePanel() {
   if (!finPeople.length) return '';
   const name = p => {
     if (p.me) return t('you');
-    const short = p.email ? esc(p.email.split('@')[0]) : t('unknown_person');
+    const short = p.email ? esc(personName(p.email).split('@')[0]) : t('unknown_person');
     return p.member || !p.email ? short : t('former_staff', { name: short });
   };
   const num = v => `<b dir="ltr" class="${v < 0 ? 'bad' : ''}">${(+v).toFixed(REGION.decimals)}</b>`;
@@ -981,20 +1067,49 @@ const SAMPLE = () => inArabic(() => ({ shop: shop.shops.name, id: 12, name: t('s
 const toLabels = text => text.replace(/\{(\w+)\}/g, (m, k) => MESSAGE_VARS.receipt.includes(k) ? `[${t('var_' + k)}]` : m);
 const fromLabels = text => MESSAGE_VARS.receipt.reduce((s, k) => s.replaceAll(`[${t('var_' + k)}]`, `{${k}}`), text);
 const originalText = kind => STRINGS.ar[kind === 'ready' ? 'ready_message' : kind];
+let settingsPage = null; // null: قائمة الأزرار
+const menuButton = (icon, title, note, action) => `<button type="button" class="menu" onclick="${action}"><i aria-hidden="true">${icon}</i><span>${title}${note ? `<small>${note}</small>` : ''}</span></button>`;
+function openSettings(page) { if (currentView !== 'settings') view('settings'); settingsPage = page; say(''); settings(); scrollTo(0, 0); }
 function settings() {
-  const s = shop.shops;
-  const box = kind => `<div class="panel form"><b>${t('msg_' + kind)}</b><small>${t('msg_hint')}</small>
+  const s = shop.shops, owner = can('shopSettings');
+  if (!owner && settingsPage !== 'password') settingsPage = null;
+  const box = kind => `<div class="panel form"><small>${t('msg_hint')}</small>
     <div class="chips">${MESSAGE_VARS[kind].map(k => `<button type="button" class="chip" onclick="addVar('${kind}','${k}')">+ ${t('var_' + k)}</button>`).join('')}</div>
     <textarea id="msg-${kind}" rows="${kind === 'receipt' ? 9 : 3}" maxlength="900" aria-label="${t('msg_' + kind)}" oninput="previewMessage('${kind}')">${esc(toLabels(s.messages?.[kind] || originalText(kind)))}</textarea>
     <small>${t('msg_preview')}</small><p id="pre-${kind}" class="bubble"></p>
-    <button type="button" class="alt" onclick="resetMessage('${kind}')">${t('msg_reset')}</button></div>`;
-  $('settingsview').innerHTML = `<div class="panel form"><b>${t('shop_info')}</b>
+    <button type="button" class="alt" onclick="resetMessage('${kind}')">${t('msg_reset')}</button></div>
+    <button onclick="saveSettings(this)">${t('save')}</button>`;
+  const pages = {
+    shop: () => `<div class="panel form">
       <label>${t('shop_name')}<input id="setname" maxlength="60" value="${esc(s.name)}"></label>
       <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
-    ${box('receipt')}${box('ready')}
-    <button id="savesettings" onclick="saveSettings(this)">${t('save_settings')}</button>`;
-  previewMessage('receipt'); previewMessage('ready');
+      <button onclick="saveSettings(this)">${t('save')}</button>`,
+    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage,
+    password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
+      <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
+      <button onclick="savePassword(this)">${t('save')}</button>`
+  };
+  const titles = { shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password' };
+  $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
+    : `<h2>${t('nav_settings')}</h2>` + (owner ? menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
+      + menuButton('🧾', t('msg_receipt'), t('msg_receipt_note'), "openSettings('receipt')")
+      + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
+      + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')") : '')
+      + menuButton('🔑', t('change_password'), '', "openSettings('password')");
+  if (settingsPage === 'receipt' || settingsPage === 'ready') previewMessage(settingsPage);
+}
+async function savePassword(btn) {
+  const password = $('mypass').value;
+  say('');
+  if (password.length < 8) return say(t('password_short'));
+  if (password !== $('mypass2').value) return say(t('password_mismatch'));
+  btn.disabled = true;
+  try {
+    const { error } = await db.auth.updateUser({ password });
+    if (error) fail('fail_save_change', error); else { openSettings(null); say(t('password_changed')); }
+  } catch (e) { say(t('offline')); }
+  btn.disabled = false;
 }
 function previewMessage(kind) {
   $('pre-' + kind).textContent = fillText(fromLabels($('msg-' + kind).value), SAMPLE()) + (kind === 'ready' ? inArabic(() => t('ready_rest', { amount: money(3) })) : '');
@@ -1005,22 +1120,66 @@ function addVar(kind, k) {
   box.focus(); previewMessage(kind);
 }
 function resetMessage(kind) { $('msg-' + kind).value = toLabels(originalText(kind)); previewMessage(kind); }
+// كل صفحة تحفظ ما فيها، والباقي يبقى كما هو
 async function saveSettings(btn) {
-  const name = $('setname').value.trim(), phone = digits($('setphone').value);
-  // النص الأصلي لا يُحفظ، حتى تصل المحل أي تحسينات عليه لاحقاً
-  const text = kind => { const v = fromLabels($('msg-' + kind).value).trim(); return v === originalText(kind).trim() ? null : v || null; };
+  const s = shop.shops, messages = { receipt: s.messages?.receipt || null, ready: s.messages?.ready || null };
+  let saved = { name: s.name, owner_name: s.owner_name, phone: s.phone };
   say('');
-  if (!name) return say(t('need_shop_name'));
-  if (phone && !validPhone(phone)) return say(t('need_phone'));
-  const messages = { receipt: text('receipt'), ready: text('ready') }, saved = { name, owner_name: $('setowner').value.trim(), phone: phone ? intl(phone) : '' };
+  if (settingsPage === 'shop') {
+    const phone = digits($('setphone').value);
+    saved = { name: $('setname').value.trim(), owner_name: $('setowner').value.trim(), phone: phone ? intl(phone) : '' };
+    if (!saved.name) return say(t('need_shop_name'));
+    if (phone && !validPhone(phone)) return say(t('need_phone'));
+  } else {
+    // النص الأصلي لا يُحفظ، حتى تصل المحل أي تحسينات عليه لاحقاً
+    const text = fromLabels($('msg-' + settingsPage).value).trim();
+    messages[settingsPage] = !text || text === originalText(settingsPage).trim() ? null : text;
+  }
   btn.disabled = true;
   try {
-    const { error } = await db.rpc('save_shop', { new_name: name, new_owner: saved.owner_name, new_phone: saved.phone, new_receipt: messages.receipt, new_ready: messages.ready });
+    const { error } = await db.rpc('save_shop', { new_name: saved.name, new_owner: saved.owner_name, new_phone: saved.phone, new_receipt: messages.receipt, new_ready: messages.ready });
     if (error) fail('fail_save_change', error);
-    else { Object.assign(shop.shops, saved, { messages }); $('title').textContent = name; settings(); say(t('settings_saved')); }
+    else { Object.assign(s, saved, { messages }); $('title').textContent = s.name; openSettings(null); say(t('settings_saved')); }
   } catch (e) { say(t('offline')); }
   btn.disabled = false;
 }
+
+/* ===== الإشعارات: طلبات الموظفين للمالك، وأخبار التطبيق للجميع، وأيام الاشتراك ===== */
+let notes = { unread: 0, rows: [] };
+const daysKey = () => `${shop.shop_id}:${shop.days}`;
+const subAlert = () => shop.role === 'owner' && shop.days <= 3 && (() => { try { return localStorage.getItem('days-seen') !== daysKey(); } catch (e) { return false; } })();
+function drawBadge() {
+  const count = notes.unread + (subAlert() ? 1 : 0);
+  $('badge').hidden = !count; $('badge').textContent = count > 9 ? '9+' : count;
+}
+async function loadNotes() {
+  if (!shop || document.hidden) return;
+  try {
+    const { data, error } = await db.rpc('my_notifications');
+    if (error || !data) return;
+    notes = data; drawBadge();
+    if (currentView === 'notes' && !$('home').hidden) drawNotes();
+  } catch (e) { /* نحاول بعد دقيقة */ }
+}
+async function openNotes() {
+  drawNotes(); await loadNotes();
+  try { localStorage.setItem('days-seen', daysKey()); } catch (e) { /* اختياري */ }
+  const last = notes.rows[0]?.id;
+  if (notes.unread && last) await db.rpc('notifications_read', { up_to: last });
+  notes.unread = 0; drawBadge(); // تبقى علامة "جديد" على الشاشة حتى يغادرها
+}
+function drawNotes() {
+  const when = at => new Date(at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: REGION.timeZone });
+  $('notesview').innerHTML = `<h2>${t('nav_notes')}</h2>`
+    + (shop.role === 'owner' && shop.days <= 3000 ? `<div class="note-row${shop.days <= 3 ? ' warn' : ''}"><i aria-hidden="true">⏳</i><span>${daysText()}</span><button class="link" onclick="openSettings('sub')">${t(shop.shops.plan === 'trial' ? 'subscribe' : 'renew')}</button></div>` : '')
+    + (notes.rows.map(n => n.number
+      ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openOrder(${n.number})"><i aria-hidden="true">🧾</i><span><b>${t('note_order', { id: n.number, name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b>${esc(customerName(n.customer))} · ${money(+n.total)}</span><small>${when(n.at)}</small></button>`
+      : `<div class="note-row${n.unread ? ' new' : ''}"><i aria-hidden="true">📣</i><span><b>${esc(n.title)}</b>${esc(n.body)}</span><small>${when(n.at)}</small></div>`).join('')
+      || `<p class="hint">${t(shop.role === 'owner' ? 'no_notes' : 'no_notes_staff')}</p>`);
+}
+function openOrder(number) { $('search').value = '#' + number; view('orders'); }
+setInterval(loadNotes, 60000);
+document.addEventListener('visibilitychange', loadNotes);
 
 /* ===== الموظفون ===== */
 let staff = [];
@@ -1029,15 +1188,27 @@ async function staffList() {
   const { data, error } = await db.rpc('list_staff');
   if (error) { $('staff').textContent = ''; return fail('fail_staff', error); }
   staff = data;
-  $('staff').innerHTML = staff.map((m, i) => `<div class="item"><span dir="ltr">${esc(m.email)}</span><button class="alt" onclick="removeStaff(${i})">${t('remove')}</button></div>`).join('') || t('no_staff');
+  $('staff').innerHTML = staff.map((m, i) => `<div class="panel"><div class="sum"><b>${esc(m.name || loginName(m.email))}</b>${m.name ? `<small dir="ltr">${esc(loginName(m.email))}</small>` : ''}</div><div class="pay">${isPhoneLogin(m.email) ? `<button class="alt" onclick="resetStaff(${i},this)">${t('new_pass_button')}</button>` : ''}<button class="alt danger" onclick="removeStaff(${i})">${t('remove')}</button></div><p id="staffpass${i}" class="bubble" hidden></p></div>`).join('') || t('no_staff');
 }
 async function removeStaff(i) {
   say('');
-  if (!confirm(t('confirm_remove', { email: staff[i].email }))) return;
+  if (!confirm(t('confirm_remove', { email: staff[i].name || loginName(staff[i].email) }))) return;
   const { error } = await db.rpc('remove_staff', { staff_id: staff[i].user_id });
   if (error) return fail('fail_remove', error);
   staffList();
 }
+// كلمة مرور مؤقتة لمن نسيها: تظهر مرة واحدة، والموظف يغيّرها من الإعدادات
+async function resetFor(userId, name, boxId, btn) {
+  if (!confirm(t('confirm_new_pass', { name }))) return;
+  say(''); btn.disabled = true;
+  try {
+    const { data, error } = await accounts({ action: 'reset', user: userId });
+    if (error) fail('error', error);
+    else { $(boxId).hidden = false; $(boxId).innerHTML = `${t('new_pass_is')} <b dir="ltr" class="code">${esc(data.password)}</b>`; }
+  } catch (e) { say(t('offline')); }
+  btn.disabled = false;
+}
+const resetStaff = (i, btn) => resetFor(staff[i].user_id, staff[i].name || loginName(staff[i].email), 'staffpass' + i, btn);
 $('newcode').onclick = async () => {
   say('');
   $('newcode').disabled = true;
@@ -1049,104 +1220,123 @@ $('newcode').onclick = async () => {
   $('newcode').disabled = false;
 };
 
-/* ===== إدارة المحلات ===== */
-let shopList = [];
-async function adminList() {
-  $('shops').textContent = t('loading');
-  const { data, error } = await db.rpc('admin_list');
-  if (error) { $('shops').textContent = ''; return fail('fail_shops', error); }
-  shopList = data;
-  const today = shopToday();
-  const count = test => data.filter(test).length, live = x => x.active_until >= today;
-  $('shops').innerHTML = `<div class="panel stats">${[['admin_all', data.length], ['admin_trials', count(x => live(x) && x.plan === 'trial')], ['admin_paid', count(x => live(x) && x.plan !== 'trial')], ['admin_ended', count(x => !live(x))]].map(([k, n]) => `<span>${t(k)}: <b>${n}</b></span>`).join('')}</div>` + (data.map((x, i) => {
-    const u = x.active_until, forever = u >= '2099';
-    const status = !u ? t('shop_pending') : forever ? t('shop_forever') : t(u < today ? 'shop_expired' : 'shop_active', { date: dmy(u) });
-    const add = forever ? '' : [1, 3, 12].map(m => `<button onclick="adminChange(${i},${m})">${t('month_' + m)}</button>`).join('');
-    // محل في التجربة: نقترح الباقة حسب عدد موظفيه
-    const plan = x.plan === 'trial' ? (x.staff_count > 1 ? 'plus' : 'basic') : x.plan;
-    const planRow = `<label>${t('plan_label')}<select id="plan${i}">${['basic', 'plus'].map(p => `<option value="${p}"${p === plan ? ' selected' : ''}>${t('plan_' + p)} (${priceOf(p)})</option>`).join('')}</select></label>`
-      + (u && x.plan !== 'trial' ? `<button class="alt" onclick="adminPlan(${i})">${t('change_plan')}</button>` : '');
-    // رسالة جاهزة للمشترك، وأنت تضغط إرسال
-    const left = u ? Math.round((Date.parse(u) - Date.parse(today)) / 86400000) : null;
-    const note = left !== null && left < 0 ? 'admin_msg_over' : left !== null && left <= 5 ? 'admin_msg_soon' : 'admin_msg_hello';
-    const who = `<span>👤 ${esc(x.owner_name || t('no_name'))}</span>` + (x.phone ? `<div class="pay"><a class="chip" href="tel:+${esc(x.phone)}">📞 <bdi>+${esc(x.phone)}</bdi></a><a class="chip" target="_blank" rel="noopener" href="${esc(waCustomer(x.phone, () => t(note, { name: x.owner_name, shop: x.name, days: left, date: u ? dmy(u) : '' })))}">💬 ${t('whatsapp')}</a></div>` : '');
-    const use = `<small>${t('admin_use', { date: dmy(x.created), count: x.order_count })}${x.last_order ? ' · ' + t('admin_last', { date: dmy(x.last_order) }) : ''}</small>`;
-    return `<div class="order"><b>${esc(x.name)}</b>${who}<span dir="ltr">${esc(x.owner_email || '')}</span><span>${status}</span>${use}<span>${t('admin_plan', { plan: t('plan_' + x.plan), staff: x.staff_count })}</span>${planRow}<div class="four">${add}${u ? `<button class="alt" onclick="adminChange(${i},0)">${t('stop')}</button>` : ''}</div><div id="pay${i}" class="fix-box" hidden></div></div>`;
-  }).join('') || t('no_shops'));
+/* ===== إدارة المحلات: قائمة أزرار، وكل زر يفتح صفحته ===== */
+let shopList = [], adminPage = null, adminShop = null, adminForm = null, adminFilter = 'all', adminSearch = '', income = null, news = [];
+const ADMIN_TITLES = { shops: 'admin_shops', income: 'income_title', news: 'news_title', contact: 'contact_title' };
+async function openAdmin(page = null, sid = null) {
+  adminPage = page; adminShop = sid; adminForm = null; say(''); scrollTo(0, 0);
+  if (page !== 'shop') $('adminbody').textContent = t('loading');
+  try {
+    const jobs = { null: [loadShops, loadIncome], shops: [loadShops], income: [loadIncome], news: [loadNews], contact: [loadContact] }[page] || [];
+    await Promise.all(jobs.map(job => job()));
+  } catch (e) { $('adminbody').textContent = ''; return fail('fail_shops', e); }
+  if (adminPage === page) drawAdmin();
 }
-// التمديد: نسأل عن المبلغ المقبوض، ثم يُحفظ التمديد والمبلغ معاً في قاعدة البيانات
-function adminChange(i, months) {
-  say('');
-  if (!months) return adminStop(i);
-  const plan = $('plan' + i).value;
-  $('pay' + i).hidden = false;
-  $('pay' + i).innerHTML = `<b>${t('extend_title', { period: t('period_' + months), plan: t('plan_' + plan) })}</b>
-    <label>${t('income_amount')}<input id="amount${i}" type="number" min="0" step="0.5" value="${PLAN_PRICES[plan] * months}"></label>
-    <small>${t('income_hint')}</small>
-    <div class="pay"><button onclick="adminExtend(${i},${months},'${plan}',this)">${t('income_confirm')}</button><button class="alt" onclick="$('pay${i}').hidden=true">${t('keep_order')}</button></div>`;
+const ask = async (fn, args) => { const { data, error } = await db.rpc(fn, args); if (error) throw error; return data; };
+async function loadShops() { shopList = await ask('admin_list'); }
+async function loadIncome() { income = await ask('admin_income'); }
+async function loadNews() { news = await ask('admin_news'); }
+$('back').onclick = () => { if (adminPage === 'shop') openAdmin('shops'); else if (adminPage) openAdmin(); else { say(''); refresh(); } };
+const daysLeft = x => x.active_until ? Math.round((Date.parse(x.active_until) - Date.parse(shopToday())) / 86400000) : null;
+const shopKind = x => daysLeft(x) === null || daysLeft(x) < 0 ? 'ended' : x.plan === 'trial' ? 'trials' : 'paid';
+function shopStatus(x) {
+  const left = daysLeft(x);
+  if (left === null) return t('shop_stopped');
+  if (left < 0) return t('shop_expired', { date: dmy(x.active_until) });
+  return (x.plan === 'trial' ? t('plan_trial') : t('admin_paid')) + ' · ' + (left > 3000 ? t('days_forever') : t('days_left_short', { days: left }));
 }
-async function adminExtend(i, months, plan, btn) {
-  const raw = $('amount' + i).value, amount = round(+raw);
-  say('');
+function drawAdmin() {
+  const x = shopList.find(s => s.shop_id === adminShop);
+  $('admintitle').textContent = adminPage === 'shop' ? x.name : t(ADMIN_TITLES[adminPage] || 'admin_button');
+  $('adminbody').innerHTML = { null: adminMenu, shops: adminShops, shop: () => adminShopPage(x), income: incomePage, news: newsPage, contact: contactPage }[adminPage]();
+  if (adminPage === 'shops') drawShopRows();
+}
+function adminMenu() {
+  const count = kind => shopList.filter(x => shopKind(x) === kind).length;
+  return `<div class="counts">${['paid', 'trials', 'ended'].map(k => `<button type="button" class="${k}" onclick="adminFilter='${k}';openAdmin('shops')"><b>${count(k)}</b>${t('admin_' + k)}</button>`).join('')}</div>`
+    + menuButton('🏪', t('admin_shops'), t('admin_shops_note', { count: shopList.length }), "adminFilter='all';openAdmin('shops')")
+    + menuButton('💰', t('income_title'), t('income_month') + ': ' + money(+income.month), "openAdmin('income')")
+    + menuButton('📣', t('news_title'), t('news_note'), "openAdmin('news')")
+    + menuButton('📱', t('contact_title'), t('contact_note'), "openAdmin('contact')");
+}
+const adminShops = () => `<input type="search" id="shopsearch" placeholder="${t('admin_search')}" aria-label="${t('admin_search')}" value="${esc(adminSearch)}" oninput="adminSearch=this.value;drawShopRows()">
+  <div class="tabs">${['all', 'paid', 'trials', 'ended'].map(k => `<button type="button" class="${k === adminFilter ? 'on' : ''}" onclick="adminFilter='${k}';drawAdmin()">${t('admin_' + k)}</button>`).join('')}</div><div id="shops"></div>`;
+function drawShopRows() {
+  const term = adminSearch.trim(), num = digits(term);
+  const match = x => !term || new RegExp(loose(term), 'i').test(x.name + ' ' + x.owner_name + ' ' + (x.owner_email || '')) || (num.length > 2 && (x.phone + ' ' + x.owner_email).includes(phoneCore(num)));
+  $('shops').innerHTML = shopList.filter(x => (adminFilter === 'all' || shopKind(x) === adminFilter) && match(x)).map(x => `<button type="button" class="menu shop" onclick="openAdmin('shop','${x.shop_id}')">
+    <span>${esc(x.name)}<small>👤 ${esc(x.owner_name || t('no_name'))}</small></span><em class="${shopKind(x)}${shopKind(x) !== 'ended' && daysLeft(x) <= 5 ? ' soon' : ''}">${shopStatus(x)}</em></button>`).join('') || `<p class="hint">${t('no_shops')}</p>`;
+}
+function adminShopPage(x) {
+  const left = daysLeft(x), note = left !== null && left < 0 ? 'admin_msg_over' : left !== null && left <= 5 ? 'admin_msg_soon' : 'admin_msg_hello';
+  const form = adminForm, forever = left > 3000;
+  return `<div class="panel"><div class="sum"><b>${t('subscription')}</b><em class="${shopKind(x)}">${shopStatus(x)}</em></div>
+      ${x.active_until && !forever ? finRow(t('ends_on'), dmy(x.active_until)) : ''}
+      ${forever ? '' : `<span>${t('extend_label')}</span><div class="tabs three">${[1, 3, 12].map(m => `<button type="button" class="${form?.months === m ? 'on' : ''}" onclick="adminForm={months:${m}};drawAdmin()">${t('period_' + m)}</button>`).join('')}</div>`}
+      ${form?.months ? `<div class="fix-box"><label>${t('income_amount')}<input id="amount" type="number" min="0" step="0.5" value="${MONTH_PRICE * form.months}"></label><small>${t('income_hint')}</small>
+        <button onclick="adminExtend(this)">${t('extend_confirm', { period: t('period_' + form.months) })}</button></div>` : ''}</div>
+    <div class="panel">${finRow(t('owner_name'), esc(x.owner_name || t('no_name')))}${x.phone ? finRow(t('phone_label'), `<bdi dir="ltr">${esc(localPhone(x.phone))}</bdi>`) : ''}
+      ${finRow(t('login_account'), `<bdi dir="ltr" class="long">${esc(loginName(x.owner_email))}</bdi>`)}${finRow(t('joined_on'), dmy(x.created))}${finRow(t('staff_count'), String(x.staff_count))}${finRow(t('orders_count'), String(x.order_count))}${x.last_order ? finRow(t('last_order'), dmy(x.last_order)) : ''}
+      ${x.phone ? contactRow(x.phone, inArabic(() => t(note, { name: x.owner_name, shop: x.name, date: x.active_until ? dmy(x.active_until) : '' }))) : ''}</div>
+    ${x.mine ? `<p class="hint">${t('my_shop')}</p>` : `<div class="panel">
+      ${isPhoneLogin(x.owner_email) ? `<button class="alt" onclick="resetFor('${x.owner_id}',shopList.find(s=>s.shop_id===adminShop).name,'ownerpass',this)">${t('new_pass_button')}</button><p id="ownerpass" class="bubble" hidden></p>` : ''}
+      ${x.active_until && left >= 0 ? `<button class="alt" onclick="adminStop()">${t('stop_shop')}</button>` : ''}
+      ${form?.remove ? `<div class="cancel-box"><b>${t('delete_warning', { orders: x.order_count })}</b><label>${t('delete_type_name', { name: esc(x.name) })}<input id="delname" maxlength="60" autocomplete="off"></label>
+        <div class="pay"><button class="danger" onclick="adminDelete(this)">${t('delete_forever')}</button><button class="alt" onclick="adminForm=null;drawAdmin()">${t('keep_order')}</button></div></div>`
+        : `<button class="alt danger" onclick="adminForm={remove:true};drawAdmin()">${t('delete_shop')}</button>`}</div>`}`;
+}
+async function adminAct(btn, action, done) {
+  say(''); btn.disabled = true; // حتى لا تُنفَّذ ضغطتان متتاليتان مرتين
+  try { const text = await action(); await done(); say(text); }
+  catch (e) { btn.disabled = false; fail('fail_save_change', e); }
+}
+const reloadShop = async () => { await loadShops(); adminForm = null; drawAdmin(); };
+function adminExtend(btn) {
+  const raw = $('amount').value, amount = round(+raw);
   if (raw === '' || !(amount >= 0)) return say(t('need_amount'));
-  btn.disabled = true; // حتى لا تضيف ضغطتان متتاليتان المدة مرتين
-  try {
-    const { data, error } = await db.rpc('admin_extend', { sid: shopList[i].shop_id, months, new_plan: plan, amount });
-    if (error) { btn.disabled = false; return fail('fail_save_change', error); }
-    await Promise.all([adminList(), adminIncome()]);
-    say(t('extend_done', { date: dmy(data) }));
-  } catch (e) { btn.disabled = false; say(t('offline')); }
+  adminAct(btn, async () => t('extend_done', { date: dmy(await ask('admin_extend', { sid: adminShop, months: adminForm.months, new_plan: 'plus', amount })) }), reloadShop);
 }
-async function adminStop(i) {
-  const x = shopList[i];
-  if (!confirm(t('confirm_stop', { shop: x.name, email: x.owner_email }))) return;
-  const { error } = await db.rpc('admin_stop', { sid: x.shop_id });
-  await adminList();
-  if (error) fail('fail_save_change', error);
+function adminStop() {
+  const x = shopList.find(s => s.shop_id === adminShop);
+  if (!confirm(t('confirm_stop', { shop: x.name, email: loginName(x.owner_email) }))) return;
+  adminAct({}, async () => { await ask('admin_stop', { sid: adminShop }); return t('shop_was_stopped'); }, reloadShop);
 }
-let income = null, incomeOpen = false;
-async function adminIncome() {
-  const { data, error } = await db.rpc('admin_income');
-  if (error) { $('income').textContent = ''; return fail('fail_income', error); }
-  income = data; drawIncome();
+function adminDelete(btn) {
+  const x = shopList.find(s => s.shop_id === adminShop), name = $('delname').value.trim();
+  if (name !== x.name.trim()) return say(t('err_name_mismatch'));
+  adminAct(btn, async () => {
+    const { error } = await accounts({ action: 'delete_shop', shop: adminShop, name });
+    if (error) throw error;
+    return t('shop_deleted', { shop: x.name });
+  }, () => openAdmin('shops'));
 }
-function drawIncome() {
-  if (!income) return;
-  $('income').innerHTML = `<b>${t('income_title')}</b>${finRow(t('income_month'), money(+income.month))}${finRow(t('income_total'), money(+income.total))}
-    <button class="alt" aria-expanded="${incomeOpen}" onclick="incomeOpen=!incomeOpen;drawIncome()">${t(incomeOpen ? 'income_hide' : 'income_show', { count: income.rows.length })}</button>`
-    + (!incomeOpen ? '' : income.rows.map(r => `<div class="entry${r.voided ? ' voided' : ''}"><div class="sum"><b>${esc(r.shop_name)}</b><b>${money(+r.amount)}</b></div>
-      <div class="sum"><small>${dmy(r.day)} · ${t('plan_' + r.plan)} · ${t('period_' + r.months)}</small>${r.voided ? `<small class="bad">${t('income_voided')}</small>` : `<button class="link" onclick="voidIncome(${r.id})">${t('income_void')}</button>`}</div></div>`).join('') || `<p class="hint">${t('income_none')}</p>`);
+function incomePage() {
+  return `<div class="panel big"><span>${t('income_month')}</span><b>${money(+income.month)}</b><small>${t('income_total')}: ${money(+income.total)}</small></div>`
+    + (income.rows.map(r => `<div class="entry${r.voided ? ' voided' : ''}"><div class="sum"><b>${esc(r.shop_name)}</b><b>${money(+r.amount)}</b></div>
+      <div class="sum"><small>${dmy(r.day)} · ${t('period_' + r.months)}</small>${r.voided ? `<small class="bad">${t('income_voided')}</small>` : `<button class="link" onclick="voidIncome(${r.id},this)">${t('income_void')}</button>`}</div></div>`).join('') || `<p class="hint">${t('income_none')}</p>`);
 }
-async function voidIncome(id) {
-  if (!confirm(t('confirm_void_income'))) return;
-  const { error } = await db.rpc('admin_void_income', { row_id: id });
-  await adminIncome();
-  if (error) fail('fail_save_change', error);
+function voidIncome(id, btn) {
+  if (confirm(t('confirm_void_income'))) adminAct(btn, async () => { await ask('admin_void_income', { row_id: id }); return ''; }, () => openAdmin('income'));
 }
-
-async function adminContact() {
-  await loadContact();
-  $('setwa').value = contact.whatsapp; $('setcliq').value = contact.cliq;
+function newsPage() {
+  return `<div class="panel form"><small>${t('news_hint')}</small><label>${t('news_subject')}<input id="newstitle" maxlength="80"></label><label>${t('news_body')}<textarea id="newsbody" rows="4" maxlength="500"></textarea></label>
+    <button onclick="sendNews(this)">${t('news_send')}</button></div>`
+    + news.map(n => `<div class="entry"><div class="sum"><b>${esc(n.title)}</b><button class="link" onclick="deleteNews(${n.id},this)">${t('delete')}</button></div><span class="pre">${esc(n.body)}</span><small>${new Date(n.at).toLocaleDateString('en-GB')}</small></div>`).join('');
 }
-$('savecontact').onclick = async () => {
-  const phone = digits($('setwa').value);
-  say('');
+function sendNews(btn) {
+  const title = $('newstitle').value.trim(), body = $('newsbody').value.trim();
+  if (!title) return say(t('need_title'));
+  if (confirm(t('confirm_news', { title }))) adminAct(btn, async () => { await ask('admin_send_news', { news_title: title, news_body: body }); return t('news_sent'); }, () => openAdmin('news'));
+}
+function deleteNews(id, btn) {
+  if (confirm(t('confirm_news_delete'))) adminAct(btn, async () => { await ask('admin_delete_news', { row_id: id }); return ''; }, () => openAdmin('news'));
+}
+const contactPage = () => `<div class="panel form"><small>${t('contact_hint')}</small><label>${t('contact_whatsapp')}<input id="setwa" type="tel" dir="ltr" autocomplete="off" value="${esc(contact.whatsapp)}"></label>
+  <label>${t('contact_cliq')}<input id="setcliq" dir="ltr" maxlength="40" autocomplete="off" value="${esc(contact.cliq)}"></label><button onclick="saveContact(this)">${t('save')}</button></div>`;
+function saveContact(btn) {
+  const phone = digits($('setwa').value), cliq = $('setcliq').value.trim();
   if (phone && !validPhone(phone)) return say(t('need_phone'));
-  $('savecontact').disabled = true;
-  try {
-    const { error } = await db.rpc('admin_set_contact', { new_whatsapp: phone ? intl(phone) : '', new_cliq: $('setcliq').value.trim() });
-    if (error) fail('fail_save_change', error); else { await adminContact(); say(t('contact_saved')); }
-  } catch (e) { say(t('offline')); }
-  $('savecontact').disabled = false;
-};
-async function adminPlan(i) {
-  say('');
-  const x = shopList[i], plan = $('plan' + i).value;
-  if (plan === x.plan) return say(t('same_plan'));
-  if (!confirm(t('confirm_plan', { shop: x.name, plan: t('plan_' + plan) }))) return;
-  const { error } = await db.rpc('admin_extend', { sid: x.shop_id, months: 0, new_plan: plan });
-  await adminList();
-  if (error) fail('fail_save_change', error);
+  adminAct(btn, async () => { await ask('admin_set_contact', { new_whatsapp: phone ? intl(phone) : '', new_cliq: cliq }); return t('contact_saved'); }, () => openAdmin());
 }
 
 /* ===== زر Enter و"التالي" في كيبورد الهاتف: ينتقل للخانة التالية ولا يحفظ ===== */
@@ -1155,7 +1345,8 @@ function nextOnEnter(event) {
   const el = event.target;
   if (event.key !== 'Enter' || event.isComposing || !el.matches('input, select')) return;
   event.preventDefault();
-  if (el.id === 'pass') return $('login').click(); // الاستثناء الوحيد: الدخول
+  if (el.id === 'pass') return $('login').click(); // الاستثناء: الدخول والتسجيل
+  if (el.id === 'supass') return $('signup').click();
   if (el.id === 'search') { clearTimeout(timer); el.blur(); return load(); }
   const index = fields().indexOf(el);
   el.blur(); // قد يعيد رسم الأصناف بعد تغيير الكمية، لذلك نبحث عن الخانة من جديد
@@ -1165,14 +1356,14 @@ function nextOnEnter(event) {
 document.addEventListener('keydown', nextOnEnter);
 // يحدد شكل زر الإدخال في كيبورد الهاتف
 document.addEventListener('focusin', ({ target: el }) => {
-  if (el.matches('input')) el.enterKeyHint = el.id === 'pass' ? 'go' : el.id === 'search' ? 'search' : fields().at(-1) === el ? 'done' : 'next';
+  if (el.matches('input')) el.enterKeyHint = el.id === 'pass' || el.id === 'supass' ? 'go' : el.id === 'search' ? 'search' : fields().at(-1) === el ? 'done' : 'next';
 });
 
 /* ===== التحديث: التطبيق المثبّت قد يبقى مفتوحاً أياماً على نسخة قديمة ===== */
 let updateChecked = Date.now();
 const reloadApp = () => location.replace(appUrl + '?r=' + Date.now());
 // لا نعيد التحميل وحدنا إلا إذا لم يكن المستخدم في منتصف عمل
-const idle = () => !$('auth').hidden ? !$('email').value && !$('pass').value
+const idle = () => !$('auth').hidden ? [...document.querySelectorAll('#auth input')].every(el => !el.value)
   : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'note', 'disc', 'paid'].some(id => $(id).value);
 async function checkUpdate() {
   if (document.hidden || Date.now() - updateChecked < 60000) return;
@@ -1190,10 +1381,11 @@ setInterval(checkUpdate, 5 * 60000);
 
 /* ===== التشغيل ===== */
 for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
-document.querySelectorAll('.adm').forEach(b => b.onclick = () => { say(''); show('admin'); adminList(); adminContact(); adminIncome(); });
-$('back').onclick = () => { say(''); refresh(); };
+document.querySelectorAll('.adm').forEach(b => b.onclick = () => { show('admin'); openAdmin(); });
+$('logout').onclick = () => { if (confirm(t('confirm_logout'))) run($('logout'), () => db.auth.signOut()); };
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 translatePage();
+drawAuth();
 resetDue();
 drawTags();
 drawNewPhotos();
