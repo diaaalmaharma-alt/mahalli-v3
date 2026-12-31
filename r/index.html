@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>اطلب خدمة الغسيل</title>
+<meta name="description" content="اكتب ما تريد غسله، ويتواصل معك المحل لتأكيد الموعد.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b5563">
+<meta property="og:title" content="اطلب خدمة الغسيل">
+<meta property="og:description" content="اكتب ما تريد غسله، ويتواصل معك المحل لتأكيد الموعد.">
+<meta property="og:image" content="https://diaaalmaharma-alt.github.io/mahalli-v3/icons/foam-192.png">
+<link rel="icon" type="image/png" href="../icons/foam-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--deep:#0b5563;--mint:#0f766e;--ink:#0f2f38;--soft:#47656e;--line:#cfe6ee}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:400 17px/1.6 Cairo,system-ui,sans-serif;color:var(--ink);background:var(--deep);min-height:100vh;padding:28px 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:20px}
+/* بطاقة ورقية مثل بطاقة المغسلة المعلقة بالملابس: ثقب في الأعلى */
+main{background:#fff;border-radius:22px;width:100%;max-width:440px;padding:54px 22px 24px;position:relative;display:grid;gap:18px}
+main::before{content:"";position:absolute;top:18px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--deep)}
+.shop{text-align:center;display:grid;gap:2px}.shop b{font-size:20px;overflow-wrap:anywhere}.shop span{color:var(--soft);font-size:15px}
+h1{text-align:center;font-weight:900;font-size:38px;line-height:1.25}.say{text-align:center;color:var(--soft);text-wrap:balance}
+.ready h1{color:var(--mint)}.cancelled h1{color:#b91c1c}
+h1{font-size:28px}
+form{display:grid;gap:14px}label{display:grid;gap:4px;font-weight:700;font-size:15px}label small{font-weight:400;color:var(--soft)}
+input,textarea{font:400 17px Cairo,system-ui,sans-serif;color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:11px 12px;width:100%;background:#fff;min-width:0}textarea{resize:vertical}
+input:focus,textarea:focus{outline:0;border-color:var(--mint)}
+fieldset{border:0;padding:0}legend{font-weight:700;font-size:15px;padding:0 0 6px}.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick label{display:block;position:relative}.pick input{position:absolute;opacity:0;width:100%;height:100%;inset:0;padding:0;cursor:pointer}.pick span{display:block;border:2px solid var(--line);border-radius:12px;padding:8px 16px;font-weight:700}.pick input:checked+span{background:var(--mint);border-color:var(--mint);color:#fff}.pick input:focus-visible+span{outline:3px solid #f0b440;outline-offset:2px}
+button{font:700 17px Cairo,system-ui,sans-serif;background:var(--mint);color:#fff;border:0;border-radius:12px;padding:13px;cursor:pointer}button:disabled{opacity:.6}button.plain{background:#e3f4fb;color:var(--deep);padding:9px;font-size:15px}
+.bad{color:#b91c1c;font-weight:700;text-align:center}.trap{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
+footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <div class="shop"><b id="shop"></b></div>
+  <div><h1 id="title">لحظة...</h1><p class="say" id="say"></p></div>
+  <form id="form" novalidate hidden>
+    <fieldset id="kinds"><legend>ماذا تريد أن تغسل؟</legend><div class="pick" id="pick"></div></fieldset>
+    <label>التفاصيل <textarea id="note" rows="2" maxlength="300" placeholder="مثال: 3 سجادات كبيرة"></textarea></label>
+    <label>اسمك <input id="name" maxlength="60" autocomplete="name" required></label>
+    <label>رقم هاتفك <input id="phone" type="tel" dir="ltr" autocomplete="tel" placeholder="07XXXXXXXX" required></label>
+    <label><span>العنوان <small>(إذا تريد أن يأتي المحل إليك)</small></span><input id="address" maxlength="400" autocomplete="street-address"></label>
+    <button type="button" class="plain" id="locate">📍 أضف موقعي الحالي</button>
+    <label><span>اليوم المناسب <small>(اختياري)</small></span><input id="wanted" type="date"></label>
+    <input class="trap" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="bad" id="problem" role="alert" hidden></p>
+    <button id="send">إرسال الطلب</button>
+    <p class="say" style="font-size:14px">يصل اسمك ورقمك وعنوانك إلى المحل ليخدمك. الطلب غير مؤكد حتى يتواصل معك.</p>
+  </form>
+</main>
+<footer>يعمل بواسطة <a href="../about/">محلّي برو</a> لإدارة المغاسل</footer>
+<script>
+const code = (location.hash.match(/^#([0-9a-f]{10})$/) || [])[1];
+const $ = id => document.getElementById(id);
+const KINDS = { 'ملابس': '👔 ملابس', 'سجاد': '🧶 سجاد', 'كنب': '🛋️ كنب', 'سيارات': '🚗 سيارة' };
+const call = (fn, args) => fetch('https://niuakmzrqlnacwntjljd.supabase.co/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M', 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const digits = v => v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\D/g, '');
+function screen(title, text) { $('title').textContent = title; $('say').textContent = text; }
+function wrong(text) { $('problem').textContent = text; $('problem').hidden = !text; }
+let place = '';
+async function start() {
+  if (!code) return screen('الرابط غير مكتمل', 'اطلب الرابط من المحل مرة أخرى.');
+  try {
+    const res = await call('shop_page', { code });
+    if (!res.ok) throw new Error(res.status);
+    const shop = await res.json();
+    if (!shop) return screen('الصفحة متوقفة حالياً', 'تواصل مع المحل مباشرة.');
+    $('shop').textContent = shop.name; document.title = 'اطلب من ' + shop.name;
+    screen('أرسل طلبك', 'ونتواصل معك لتأكيد الموعد والسعر.');
+    const chosen = Object.keys(KINDS).filter(k => shop.sections.includes(k)), kinds = chosen.length ? chosen : Object.keys(KINDS);
+    kinds.forEach(k => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'radio'; i.name = 'kind'; i.value = k; i.checked = kinds.length === 1; s.textContent = KINDS[k]; l.append(i, s); $('pick').append(l); });
+    $('kinds').hidden = kinds.length === 1;
+    $('wanted').min = day(0); $('wanted').max = day(60); $('form').hidden = false;
+  } catch (e) { screen('تعذّر الاتصال', 'تأكد من الإنترنت ثم أعد فتح الصفحة.'); }
+}
+$('locate').onclick = () => {
+  if (!navigator.geolocation) return wrong('هاتفك لا يدعم تحديد الموقع. اكتب العنوان.');
+  $('locate').textContent = 'نحدد موقعك...'; wrong('');
+  navigator.geolocation.getCurrentPosition(p => { place = `https://maps.google.com/?q=${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}`; $('locate').textContent = '✅ أُضيف موقعك'; },
+    () => { $('locate').textContent = '📍 أضف موقعي الحالي'; wrong('لم نستطع تحديد موقعك. اكتب العنوان بدلاً منه.'); }, { enableHighAccuracy: true, timeout: 15000 });
+};
+$('form').onsubmit = async e => {
+  e.preventDefault(); wrong('');
+  const phone = digits($('phone').value), kind = document.querySelector('input[name=kind]:checked')?.value;
+  if (!kind) return wrong('اختر ما تريد أن تغسل.');
+  if (!$('name').value.trim()) return wrong('اكتب اسمك.');
+  if (phone.length < 9 || phone.length > 15) return wrong('تأكد من رقم هاتفك.');
+  $('send').disabled = true;
+  try {
+    const res = $('website').value ? { ok: true } : await call('send_request', { code, person: $('name').value, mobile: phone, wanted_section: kind, place: [$('address').value.trim(), place].filter(Boolean).join(' '), details: $('note').value, wanted_on: $('wanted').value || null });
+    if (!res.ok) {
+      const { message = '' } = await res.json().catch(() => ({}));
+      $('send').disabled = false;
+      return wrong(/too_many/.test(message) ? 'وصلتنا طلبات كثيرة من هذا الرقم أو الجهاز. تواصل مع المحل مباشرة.' : /page_closed/.test(message) ? 'المحل أوقف استقبال الطلبات. تواصل معه مباشرة.' : 'تأكد من البيانات ثم حاول مرة أخرى.');
+    }
+    $('form').hidden = true; screen('وصل طلبك ✅', 'سيتواصل معك المحل على رقمك لتأكيد الموعد والسعر.'); scrollTo(0, 0);
+  } catch (err) { $('send').disabled = false; wrong('لا يوجد اتصال. تأكد من الإنترنت ثم حاول مرة أخرى.'); }
+};
+start();
+</script>
+</body>
+</html>

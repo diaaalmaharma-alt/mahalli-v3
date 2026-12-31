@@ -1,4 +1,4 @@
-const APP_VERSION = '47';
+const APP_VERSION = '48';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -62,6 +62,112 @@ async function copyCliq() {
   try { await navigator.clipboard.writeText(contact.cliq); say(t('copied')); }
   catch (e) { getSelection().selectAllChildren($('cliqname')); } // نحدد الاسم لينسخه المستخدم بنفسه
 }
+
+/* ===== رابط المحل: الزبون يرسل طلبه، والمحل يقبله أو يعتذر ===== */
+let requests = [], fromRequest = null; // fromRequest: الطلب الذي نسجّله الآن في شاشة طلب جديد
+const pageLink = () => `${appUrl}r/#${shop.shops.page_code}`;
+async function loadRequests() {
+  if (!shop.shops.page_code) return;
+  const { data, error } = await db.from('customer_requests').select('*').eq('shop_id', shop.shop_id).eq('status', 'new').order('id', { ascending: true }).limit(100);
+  if (!error) { requests = data || []; drawRequests(); }
+}
+function drawRequests() {
+  const on = requests.length > 0 && !searching && filter === 'active';
+  $('requests').hidden = !on;
+  $('requests').innerHTML = !on ? '' : `<b>📥 ${t('requests_title', { n: requests.length })}</b>` + requests.map(q => `<div class="panel request"><div class="sum"><b>${esc(q.name)}</b><small>${CATEGORIES[q.section] ? catName(q.section) : ''}</small></div>
+      ${q.wanted ? `<span>🗓️ ${shortDate(q.wanted)}</span>` : ''}${q.note ? `<span>${esc(q.note)}</span>` : ''}
+      ${q.address ? `<div class="visit"><span>${esc(addressText(q.address))}</span><a target="_blank" rel="noopener" href="${esc(mapUrl(q.address))}">📍 ${t('open_map')}</a></div>` : ''}
+      ${contactRow(q.phone, inArabic(() => t('request_reply', { shop: shop.shops.name, name: q.name })))}
+      <div class="pay"><button onclick="acceptRequest(${q.id})">${t('request_accept')}</button><button class="alt" onclick="declineRequest(${q.id},this)">${t('request_decline')}</button></div></div>`).join('');
+}
+// القبول يفتح طلباً جديداً ببيانات الزبون. لا يُعدّ مقبولاً إلا بعد حفظ الطلب
+function acceptRequest(id) {
+  const q = requests.find(x => x.id === id);
+  if (bill().items.length && !confirm(t('request_replace'))) return;
+  fromRequest = q; qty = {}; carpets = {}; newTags = new Set(q.address ? ['delivery'] : []);
+  if (sectionsOf(catalog).includes(q.section)) cat = q.section;
+  ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = '');
+  $('cname').value = q.name; $('cphone').value = localPhone(intl(q.phone)); $('address').value = q.address; $('note').value = q.note;
+  drawTags(); view('new'); clearCustomer(); draw();
+  if (q.wanted && q.wanted >= day()) { dueChanged = true; setDue(q.wanted); }
+  checkLoyalty(); say(t('request_fill')); scrollTo(0, 0);
+}
+async function finishRequest(phone) {
+  const q = fromRequest;
+  if (!q || phoneCore(digits(phone)) !== phoneCore(q.phone)) return;
+  fromRequest = null;
+  await db.rpc('handle_request', { rid: q.id, accept: true }); // إن فشل يبقى الطلب ظاهراً في القائمة
+}
+async function declineRequest(id, btn) {
+  if (!confirm(t('request_confirm'))) return;
+  btn.disabled = true; say('');
+  try {
+    const { error } = await db.rpc('handle_request', { rid: id, accept: false });
+    if (error) { btn.disabled = false; return fail('error', error); }
+    await loadRequests(); say(t('request_declined'));
+  } catch (e) { btn.disabled = false; say(t('offline')); }
+}
+// دالة قاعدة البيانات تحفظ، ثم نحدّث ما في الذاكرة
+async function saveExtra(btn, fn, args, change, stay) {
+  say(''); btn.disabled = true;
+  try {
+    const { data, error } = await db.rpc(fn, args);
+    if (error) { btn.disabled = false; return fail('error', error); }
+    Object.assign(shop.shops, change(data));
+    if (stay) settings(); else openSettings(null);
+    say(t('settings_saved'));
+  } catch (e) { btn.disabled = false; say(t('offline')); }
+}
+function linkPage() {
+  const s = shop.shops, on = s.page_open;
+  return `<p class="hint">${t('page_hint')}</p>` + (on ? `<div class="panel"><b>${t('page_on')}</b><small dir="ltr" class="long">${esc(pageLink())}</small>
+      <a class="wa" target="_blank" rel="noopener" href="${esc('https://wa.me/?text=' + encodeURIComponent(inArabic(() => t('page_message', { shop: s.name, link: pageLink() }))))}">${t('page_send')}</a>
+      <button class="alt" onclick="copyText(pageLink())">${t('ref_copy')}</button><a class="alt link-button" target="_blank" rel="noopener" href="${esc(pageLink())}">${t('page_view')}</a></div>
+      <p class="hint">${t('page_tip')}</p>` : '')
+    + `<button class="${on ? 'alt danger' : ''}" onclick="saveExtra(this,'set_page',{is_open:${!on}},code=>({page_open:${!on},page_code:code}),true)">${t(on ? 'page_close' : 'page_open')}</button>`;
+}
+async function copyText(text) { try { await navigator.clipboard.writeText(text); say(t('copied')); } catch (e) { prompt('', text); } }
+function reviewPage() {
+  return `<div class="panel form"><small>${t('review_hint')}</small><label>${t('review_link')}<input id="reviewurl" type="url" dir="ltr" maxlength="300" placeholder="https://g.page/r/..." value="${esc(shop.shops.review_url || '')}"></label></div>
+    <button onclick="saveReview(this)">${t('save')}</button>`;
+}
+function saveReview(btn) { const url = $('reviewurl').value.trim(); saveExtra(btn, 'set_review', { new_url: url }, () => ({ review_url: url })); }
+
+/* ===== بطاقة الولاء: العدّ في قاعدة البيانات، والهدية خصم على الطلب ===== */
+let loyal = null, useGift = false;
+function loyaltyPage() {
+  const s = shop.shops;
+  return `<div class="panel form"><small>${t('loyalty_hint')}</small><label>${t('loyalty_every')}<input id="loyevery" type="number" min="2" max="100" step="1" inputmode="numeric" placeholder="10" value="${s.loyalty_every || ''}"></label>
+    <label>${t('loyalty_amount')}<input id="loyamount" type="number" min="0" step="0.5" inputmode="decimal" placeholder="3" value="${s.loyalty_amount ? +s.loyalty_amount : ''}"></label></div>
+    <button onclick="saveLoyalty(this)">${t('save')}</button>${s.loyalty_every ? `<button class="alt danger" onclick="if(confirm(t('loyalty_confirm_off')))saveExtra(this,'set_loyalty',{new_every:null,new_amount:null},()=>({loyalty_every:null,loyalty_amount:null}))">${t('loyalty_off')}</button>` : ''}`;
+}
+function saveLoyalty(btn) {
+  const every = Math.round(+$('loyevery').value), amount = round(+$('loyamount').value);
+  if (!(every >= 2 && every <= 100 && amount > 0)) return say(t('need_loyalty'));
+  saveExtra(btn, 'set_loyalty', { new_every: every, new_amount: amount }, () => ({ loyalty_every: every, loyalty_amount: amount }));
+}
+function clearLoyalty() { if (useGift) { $('disc').value = ''; useGift = false; totals(); } loyal = null; $('loyal').hidden = true; $('loyal').innerHTML = ''; }
+async function checkLoyalty() {
+  clearLoyalty();
+  const phone = digits($('cphone').value), plate = $('platebox').hidden ? '' : cleanPlate($('cplate').value);
+  if (!shop?.shops.loyalty_every || !(validPhone(phone) || plateKey(plate).length >= 3)) return;
+  const mine = loyal = {};
+  try {
+    const { data, error } = await db.rpc('loyalty_status', { phone: intl(phone), plate });
+    if (error || !data || mine !== loyal) return;
+    loyal = data; drawLoyalty();
+  } catch (e) { /* مجرد مساعدة: لا نوقف الطلب بسببها */ }
+}
+function drawLoyalty() {
+  const left = loyal.every - loyal.count, ready = left <= 0;
+  $('loyal').hidden = !ready && !loyal.count;
+  $('loyal').innerHTML = useGift ? `🎁 ${t('gift_used', { amount: money(+loyal.amount) })} <button type="button" class="link" onclick="clearGift()">${t('undo')}</button>`
+    : ready ? `🎁 ${t('gift_ready', { amount: money(+loyal.amount) })} <button type="button" onclick="takeGift()">${t('gift_take')}</button>`
+    : t('gift_left', { count: loyal.count, every: loyal.every });
+  $('loyal').className = ready ? 'gift-note' : 'hint';
+}
+function takeGift() { useGift = true; $('disc').value = round((+$('disc').value || 0) + +loyal.amount); totals(); drawLoyalty(); }
+function clearGift() { useGift = false; $('disc').value = Math.max(0, round((+$('disc').value || 0) - +loyal.amount)) || ''; totals(); drawLoyalty(); }
 
 /* ===== ادعُ محلاً: شهر هدية للطرفين عند أول دفعة. الحساب كله في قاعدة البيانات ===== */
 let referral = null;
@@ -287,7 +393,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, review_url, loyalty_every, loyalty_amount, page_code, page_open)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) {
     if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
@@ -628,7 +734,7 @@ $('save').onclick = async () => {
   if (!due || due < day()) return say(t('need_due'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...b }).select('id, number, track').single();
+    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...(useGift && b.discount > 0 && { loyalty_gift: true }), ...b }).select('id, number, track').single();
     if (error) fail('fail_save_order', error);
     else {
       $('wa').href = receiptLink({ number: data.number, track: data.track, customer_name: name, customer_phone: phone, plate, due_date: due, ...b });
@@ -636,6 +742,7 @@ $('save').onclick = async () => {
       $('sent').hidden = !phone; // بلا رقم لا توجد رسالة
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
       $('label').hidden = !$('label').innerHTML;
+      useGift = false; clearLoyalty(); finishRequest(phone);
       qty = {}; carpets = {}; newTags.clear(); drawTags(); ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = '');
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
@@ -677,7 +784,7 @@ function customerTyping(event) {
 async function pickCustomer(i) {
   const { customer_name, customer_phone } = custFound[i];
   clearCustomer();
-  $('cname').value = customer_name; $('cphone').value = customer_phone;
+  $('cname').value = customer_name; $('cphone').value = customer_phone; checkLoyalty();
   const mine = ++custLatest;
   try {
     const rows = (await customerOrders(q => q.like('customer_phone', `%${phoneCore(digits(customer_phone))}`))).filter(o => intl(o.customer_phone) === intl(customer_phone));
@@ -688,6 +795,7 @@ async function pickCustomer(i) {
   } catch (e) { /* كما سبق */ }
 }
 $('cname').oninput = $('cphone').oninput = customerTyping;
+$('cphone').onchange = $('cplate').onchange = checkLoyalty;
 /* سيارة سابقة: يكفي جزء من رقم اللوحة */
 let carsFound = [];
 $('cplate').oninput = () => {
@@ -717,7 +825,7 @@ function pickCar(i) {
   const named = o.rows.find(x => realName(x)), called = o.rows.find(x => x.customer_phone);
   clearCustomer();
   $('cplate').value = o.plate; $('cname').value = named ? realName(named) : ''; $('cphone').value = called?.customer_phone || '';
-  drawCar();
+  drawCar(); checkLoyalty();
   $('cust').hidden = false;
   $('cust').innerHTML = `<span>${t('known_car', { count: o.rows.length })}</span>${debt > 0 ? ` <b class="bad">${t('customer_debt', { amount: money(debt) })}</b>` : ''}`;
 }
@@ -884,6 +992,7 @@ let filter = 'active', orders = [], searching = '', latest = 0, timer;
 // نمط بحث للأسماء: لا يفرّق بين ا أ إ آ، ولا ة ه، ولا ى ي
 const loose = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[اأإآ]/g, '[اأإآ]').replace(/[ةه]/g, '[ةه]').replace(/[ىي]/g, '[ىي]');
 async function load() {
+  loadRequests();
   const mine = ++latest, term = $('search').value.trim();
   $('list').textContent = t('loading');
   const base = () => db.from('orders').select('*, order_photos(id, path)').eq('shop_id', shop.shop_id);
@@ -907,13 +1016,13 @@ async function load() {
   const data = error ? [] : [...(first?.data || []), ...main.data.filter(o => !first?.data.some(f => f.id === o.id))];
   if (mine !== latest) return; // وصلت نتيجة أقدم من آخر بحث
   if (error) { $('list').textContent = ''; return fail('fail_orders', error); }
-  searching = term; orders = data; list();
+  searching = term; orders = data; list(); drawRequests();
 }
 $('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
 let onlyVisits = false;
 function list() {
   $('filters').style.gridTemplateColumns = `repeat(${filters().length},1fr)`;
-  $('filters').innerHTML = filters().map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();load()">${t('filter_' + k)}</button>`).join('');
+  $('filters').innerHTML = filters().map(k => `<button class="${k === filter ? 'on' : ''}" onclick="filter='${k}';list();drawRequests();load()">${t('filter_' + k)}</button>`).join('');
   $('filters').hidden = !!searching;
   // المواعيد: طلبات التوصيل النشطة مرتبة باليوم ثم الساعة
   const visits = searching || filter !== 'active' ? [] : orders.filter(o => isOpen(o) && (o.address || o.visit_time || o.tags?.includes('delivery')));
@@ -1098,6 +1207,7 @@ function card(o) {
     ${notesView(o)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
     ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0)}
+    ${o.status === 'delivered' && o.customer_phone && shop.shops.review_url ? `<a class="review" target="_blank" rel="noopener" href="${esc(waCustomer(o.customer_phone, () => t('review_message', { shop: shop.shops.name, link: shop.shops.review_url })))}">⭐ ${t('review_ask')}</a>` : ''}
     <div class="details">
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
@@ -1476,6 +1586,7 @@ const toLabels = text => text.replace(/\{(\w+)\}/g, (m, k) => MESSAGE_VARS.recei
 const fromLabels = text => MESSAGE_VARS.receipt.reduce((s, k) => s.replaceAll(`[${t('var_' + k)}]`, `{${k}}`), text);
 const originalText = kind => STRINGS.ar[kind === 'ready' ? 'ready_message' : kind];
 let settingsPage = null; // null: قائمة الأزرار
+const group = key => `<h3 class="group">${t(key)}</h3>`;
 const menuButton = (icon, title, note, action) => `<button type="button" class="menu" onclick="${action}"><i aria-hidden="true">${icon}</i><span>${title}${note ? `<small>${note}</small>` : ''}</span></button>`;
 function openSettings(page) { if (currentView !== 'settings') view('settings'); settingsPage = page; say(''); settings(); scrollTo(0, 0); if (page === 'invite' || page === 'sub') loadReferral(); }
 function settings() {
@@ -1493,19 +1604,25 @@ function settings() {
       <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
       <button onclick="saveSettings(this)">${t('save')}</button>`,
-    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, invite: invitePage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
+    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, invite: invitePage, link: linkPage, review: reviewPage, loyalty: loyaltyPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
     password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
       <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
       <button onclick="savePassword(this)">${t('save')}</button>`
   };
-  const titles = { invite: 'ref_title', fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
+  const titles = { link: 'page_title', review: 'review_title', loyalty: 'loyalty_title', invite: 'ref_title', fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
-    : `<h2>${t('nav_settings')}</h2>` + (owner ? menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
+    : `<h2>${t('nav_settings')}</h2>` + (owner ? group('group_shop')
+      + menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
       + menuButton('🧺', t('sections_title'), sectionsOf(catalog).map(catName).join(LANG === 'ar' ? '، ' : ', '), "picks=null;openSettings('sections')")
       + menuButton('⚡', t('fees_title'), t('fees_note'), "openSettings('fees')")
+      + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
+      + group('group_customers')
+      + menuButton('📥', t('page_title'), t(s.page_open ? 'page_on' : 'page_note'), "openSettings('link')")
+      + menuButton('🎟️', t('loyalty_title'), s.loyalty_every ? t('loyalty_now', { every: s.loyalty_every, amount: money(+s.loyalty_amount) }) : t('loyalty_note'), "openSettings('loyalty')")
+      + menuButton('⭐', t('review_title'), t(s.review_url ? 'review_on' : 'review_note'), "openSettings('review')")
       + menuButton('🧾', t('msg_receipt'), t('msg_receipt_note'), "openSettings('receipt')")
       + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
-      + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
+      + group('group_account')
       + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')")
       + menuButton('🎁', t('ref_title'), t('ref_note_menu'), "openSettings('invite')") : s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : '')
       + menuButton('🔑', t('change_password'), '', "openSettings('password')");
@@ -1572,6 +1689,7 @@ async function loadNotes() {
     if (error || !data) return;
     notes = data; drawBadge();
     if (currentView === 'notes' && !$('home').hidden) drawNotes();
+    if (currentView === 'orders' && !$('home').hidden) loadRequests();
   } catch (e) { /* نحاول بعد دقيقة */ }
 }
 async function openNotes() {
@@ -1587,6 +1705,8 @@ function drawNotes() {
     + pushRow()
     + (notes.rows.map(n => n.move
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="view('staff');openLog('stafflog')"><i aria-hidden="true">${n.move === 'in' ? '🟢' : '⚪'}</i><span><b>${t(n.move === 'in' ? 'note_in' : 'note_out', { name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b></span><small>${when(n.at)}</small></button>`
+      : n.request
+      ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="$('search').value='';filter='active';view('orders')"><i aria-hidden="true">📥</i><span><b>${t('note_request', { name: esc(n.person) })}</b>${CATEGORIES[n.section] ? catName(n.section) : ''}</span><small>${when(n.at)}</small></button>`
       : n.gift
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openSettings('invite')"><i aria-hidden="true">🎁</i><span><b>${t('note_gift')}</b>${n.gift === 'inviter' ? t('note_gift_inviter', { shop: esc(n.title) }) : t('note_gift_invited')}</span><small>${when(n.at)}</small></button>`
       : n.days !== null && n.days !== undefined

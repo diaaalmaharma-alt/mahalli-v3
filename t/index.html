@@ -32,6 +32,7 @@ dl{border-top:2px dashed var(--line);padding-top:16px;display:grid;gap:8px}dl di
 dl .rest{font-size:20px}dl .rest dt{color:var(--ink)}
 ul{border-top:2px dashed var(--line);padding:16px 0 0;list-style:none;display:grid;gap:4px}ul li{display:flex;justify-content:space-between;gap:14px}ul li span{overflow-wrap:anywhere}ul li b{white-space:nowrap}
 button{font:700 17px Cairo,system-ui,sans-serif;background:var(--mint);color:#fff;border:0;border-radius:12px;padding:12px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #f0b440;outline-offset:3px}
+#review{background:#f0b440;color:#0f2f38;border-radius:12px;padding:12px;text-align:center;font-weight:700;text-decoration:none}
 footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-weight:700}
 </style>
 </head>
@@ -42,6 +43,8 @@ footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-w
   <ol id="steps" hidden><li>استلمناه</li><li>جاهز</li><li>تم التسليم</li></ol>
   <dl id="facts" hidden></dl>
   <ul id="items" hidden></ul>
+  <p id="loyal" class="say" hidden></p>
+  <a id="review" target="_blank" rel="noopener" hidden>⭐ قيّمنا على جوجل</a>
   <button id="again" type="button" hidden>إعادة المحاولة</button>
 </main>
 <footer>يعمل بواسطة <a href="../about/">محلّي برو</a> لإدارة المغاسل</footer>
@@ -83,6 +86,10 @@ function draw(o) {
   }
   o.items.forEach(x => row('items', ['span', 'b'], x.name, '× ' + x.qty));
   $('facts').hidden = !step; $('items').hidden = !o.items.length;
+  const l = o.loyalty, left = l ? l.every - l.count : 0;
+  $('loyal').hidden = !l;
+  if (l) $('loyal').textContent = left > 0 ? `🎟️ بطاقة الولاء: ${l.count} من ${l.every}. بعدها خصم ${money(l.amount)}.` : `🎁 لك خصم ${money(l.amount)} على طلبك القادم.`;
+  $('review').hidden = !/^https:\/\//.test(o.review || ''); if (o.review) $('review').href = o.review;
   document.title = title + ' · ' + o.shop;
 }
 async function load() {
