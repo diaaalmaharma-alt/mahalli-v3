@@ -1,4 +1,4 @@
-:root{--v:"33"}
+:root{--v:"34"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -178,3 +178,4 @@ em.paid{background:#d1fae5;color:#065f46}em.trials{background:#e0f2fe;color:#075
 body.wide{place-items:start center}.cancel-box label{display:grid;gap:4px;line-height:1.6}
 /* أقل من 16 بكسل يجعل الآيفون يكبّر الشاشة عند لمس الخانة */
 input,select,textarea{font-size:16px}.tile span{line-height:1.6}
+#msg.good:not(:empty){color:#065f46;border-color:#059669}

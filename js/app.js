@@ -1,4 +1,4 @@
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -110,7 +110,7 @@ const customerName = name => name === STRINGS.ar.erased_name ? t('erased_name') 
 
 /* ===== أدوات ===== */
 const $ = id => document.getElementById(id);
-const say = text => $('msg').textContent = text;
+const say = text => { $('msg').className = /✅/.test(text) ? 'good' : ''; return $('msg').textContent = text; }; // النجاح أخضر والخطأ أحمر
 $('msg').onclick = () => say('');
 const fail = (key, error) => say(t(key, { reason: errText(error) }));
 const show = id => ($('logout').hidden = id === 'auth' || id === 'recover', document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
@@ -218,7 +218,8 @@ async function refresh() {
   show('home');
   applyPermissions();
   cleanPhotos();
-  loadNotes();
+  loadNotes(); checkPush();
+  if (noteInLink) { const number = noteInLink[1]; noteInLink = null; history.replaceState(null, '', location.pathname); openFromNote(number); }
   if (can('manageStaff')) db.rpc('list_staff').then(res => { staffNames = Object.fromEntries((res?.data || []).filter(m => m.name).map(m => [m.email, m.name])); });
 }
 
@@ -1146,11 +1147,11 @@ async function saveSettings(btn) {
 
 /* ===== الإشعارات: طلبات الموظفين للمالك، وأخبار التطبيق للجميع، وأيام الاشتراك ===== */
 let notes = { unread: 0, rows: [] };
-const daysKey = () => `${shop.shop_id}:${shop.days}`;
-const subAlert = () => shop.role === 'owner' && shop.days <= 3 && (() => { try { return localStorage.getItem('days-seen') !== daysKey(); } catch (e) { return false; } })();
 function drawBadge() {
-  const count = notes.unread + (subAlert() ? 1 : 0);
+  const count = notes.unread;
   $('badge').hidden = !count; $('badge').textContent = count > 9 ? '9+' : count;
+  // الرقم الأحمر على أيقونة التطبيق
+  try { (count ? navigator.setAppBadge?.(count) : navigator.clearAppBadge?.())?.catch(() => {}); } catch (e) { /* غير مدعوم */ }
 }
 async function loadNotes() {
   if (!shop || document.hidden) return;
@@ -1163,7 +1164,6 @@ async function loadNotes() {
 }
 async function openNotes() {
   drawNotes(); await loadNotes();
-  try { localStorage.setItem('days-seen', daysKey()); } catch (e) { /* اختياري */ }
   const last = notes.rows[0]?.id;
   if (notes.unread && last) await db.rpc('notifications_read', { up_to: last });
   notes.unread = 0; drawBadge(); // تبقى علامة "جديد" على الشاشة حتى يغادرها
@@ -1172,12 +1172,70 @@ function drawNotes() {
   const when = at => new Date(at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: REGION.timeZone });
   $('notesview').innerHTML = `<h2>${t('nav_notes')}</h2>`
     + (shop.role === 'owner' && shop.days <= 3000 ? `<div class="note-row${shop.days <= 3 ? ' warn' : ''}"><i aria-hidden="true">⏳</i><span>${daysText()}</span><button class="link" onclick="openSettings('sub')">${t(shop.shops.plan === 'trial' ? 'subscribe' : 'renew')}</button></div>` : '')
-    + (notes.rows.map(n => n.number
+    + pushRow()
+    + (notes.rows.map(n => n.days !== null && n.days !== undefined
+      ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openSettings('sub')"><i aria-hidden="true">⏳</i><span>${n.days === 0 ? t('days_last') : n.days === 1 ? t('note_tomorrow') : t('note_days', { days: n.days })}</span><small>${when(n.at)}</small></button>`
+      : n.number
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openOrder(${n.number})"><i aria-hidden="true">🧾</i><span><b>${t('note_order', { id: n.number, name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b>${esc(customerName(n.customer))} · ${money(+n.total)}</span><small>${when(n.at)}</small></button>`
       : `<div class="note-row${n.unread ? ' new' : ''}"><i aria-hidden="true">📣</i><span><b>${esc(n.title)}</b>${esc(n.body)}</span><small>${when(n.at)}</small></div>`).join('')
       || `<p class="hint">${t(shop.role === 'owner' ? 'no_notes' : 'no_notes_staff')}</p>`);
 }
 function openOrder(number) { $('search').value = '#' + number; view('orders'); }
+/* ===== إشعارات الهاتف: تصل والتطبيق مغلق ===== */
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+let pushOn = false;
+const saveSubscription = sub => { const { endpoint, keys } = sub.toJSON(); return db.rpc('save_push', { new_endpoint: endpoint, new_p256dh: keys.p256dh, new_auth: keys.auth }); };
+// عند فتح التطبيق: إذا كانت مفعّلة على هذا الجهاز نربطها بالحساب الحالي
+async function checkPush() {
+  pushOn = false;
+  try {
+    if (canPush && Notification.permission === 'granted') {
+      const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+      if (sub) pushOn = !(await saveSubscription(sub)).error;
+    }
+  } catch (e) { /* يبقى الزر ظاهراً */ }
+  if (currentView === 'notes') drawNotes();
+}
+function pushRow() {
+  if (pushOn) return `<div class="note-row"><i aria-hidden="true">📲</i><span>${t('push_is_on')}</span><button class="link" onclick="stopPush()">${t('push_stop')}</button></div>`;
+  if (!canPush) return `<div class="note-row"><i aria-hidden="true">📲</i><span>${t(isApple && !installed ? 'push_install' : 'push_unsupported')}</span></div>`;
+  if (Notification.permission === 'denied') return `<div class="note-row"><i aria-hidden="true">🔕</i><span>${t(isApple ? 'push_denied_apple' : 'push_denied')}</span></div>`;
+  return `<div class="panel"><b>📲 ${t('push_title')}</b><span>${t(shop.role === 'owner' ? 'push_why' : 'push_why_staff')}</span><button onclick="startPush(this)">${t('push_start')}</button></div>`;
+}
+async function startPush(btn) {
+  say(''); btn.disabled = true;
+  try {
+    // طلب الإذن أولاً: الآيفون يقبله فقط مباشرة بعد اللمس
+    if (await Notification.requestPermission() !== 'granted') return drawNotes();
+    const { data, error } = await db.functions.invoke('push', { body: { action: 'key' } });
+    if (error || !data?.key) throw error || new Error('server_error');
+    await navigator.serviceWorker.register('sw.js');
+    const worker = await navigator.serviceWorker.ready;
+    const key = Uint8Array.from(atob(data.key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const sub = await worker.pushManager.getSubscription() || await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const saved = await saveSubscription(sub);
+    if (saved.error) throw saved.error;
+    pushOn = true; drawNotes();
+    const test = await db.functions.invoke('push', { body: { action: 'test' } });
+    say(t(test.data?.sent ? 'push_tested' : 'push_test_failed'));
+  } catch (e) { drawNotes(); fail('push_failed', e); }
+}
+// نوقفها على هذا الجهاز وحده. تُستعمل عند الخروج أيضاً، حتى لا تصل طلبات المحل لمن بعده
+async function dropPush() {
+  try {
+    const sub = canPush && await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (sub) { await db.rpc('remove_push', { old_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+  } catch (e) { /* الخروج لا يتوقف بسببها */ }
+  pushOn = false;
+}
+async function stopPush() { say(''); await dropPush(); drawNotes(); say(t('push_stopped')); }
+// لمس الإشعار يفتح الطلب نفسه
+function openFromNote(number) { if (!shop || $('home').hidden) return; number ? openOrder(number) : view('notes'); loadNotes(); }
+if (canPush) navigator.serviceWorker.addEventListener('message', event => { if (event.data?.note) openFromNote(event.data.number); });
+let noteInLink = startHash.match(/^#note(?:-(\d+))?$/);
+
 setInterval(loadNotes, 60000);
 document.addEventListener('visibilitychange', loadNotes);
 
@@ -1382,7 +1440,7 @@ setInterval(checkUpdate, 5 * 60000);
 /* ===== التشغيل ===== */
 for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
 document.querySelectorAll('.adm').forEach(b => b.onclick = () => { show('admin'); openAdmin(); });
-$('logout').onclick = () => { if (confirm(t('confirm_logout'))) run($('logout'), () => db.auth.signOut()); };
+$('logout').onclick = () => { if (confirm(t('confirm_logout'))) run($('logout'), async () => { await dropPush(); return db.auth.signOut(); }); };
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 translatePage();
 drawAuth();
