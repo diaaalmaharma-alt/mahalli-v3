@@ -1,4 +1,4 @@
-const APP_VERSION = '37';
+const APP_VERSION = '38';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -116,7 +116,7 @@ function say(text) {
   clearTimeout(sayTimer);
   const good = /✅/.test(text);
   $('msg').className = good ? 'good' : ''; $('msg').textContent = text;
-  if (text && text !== t('uploading')) sayTimer = setTimeout(() => say(''), good ? 5000 : 10000);
+  if (text && text !== t('uploading') && text !== t('reading_place')) sayTimer = setTimeout(() => say(''), good ? 5000 : 10000);
 }
 $('msg').onclick = () => say('');
 const fail = (key, error) => say(t(key, { reason: errText(error) }));
@@ -205,7 +205,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) {
     if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
@@ -229,7 +229,7 @@ async function refresh() {
   show('home');
   applyPermissions();
   cleanPhotos();
-  loadNotes(); checkPush();
+  loadNotes(); checkPush(); loadClock();
   if (noteInLink) { const number = noteInLink[1]; noteInLink = null; history.replaceState(null, '', location.pathname); openFromNote(number); }
   if (can('manageStaff')) db.rpc('list_staff').then(res => { staffNames = Object.fromEntries((res?.data || []).filter(m => m.name).map(m => [m.email, m.name])); });
 }
@@ -265,7 +265,7 @@ function view(name) {
   if (name === 'new' && !dueChanged) resetDue();
   if (name === 'orders') load();
   if (name === 'finance') { finWindow = finForm = paying = null; finance(); }
-  if (name === 'staff') { $('codebox').hidden = true; staffList(); }
+  if (name === 'staff') { $('codebox').hidden = true; closeLog(); staffList(); }
   if (name === 'settings') { settingsPage = null; settings(); }
   if (name === 'notes') openNotes();
   if (name === 'prices') { draft = structuredClone(catalog); editor(); }
@@ -1099,7 +1099,7 @@ const menuButton = (icon, title, note, action) => `<button type="button" class="
 function openSettings(page) { if (currentView !== 'settings') view('settings'); settingsPage = page; say(''); settings(); scrollTo(0, 0); }
 function settings() {
   const s = shop.shops, owner = can('shopSettings');
-  if (!owner && settingsPage !== 'password') settingsPage = null;
+  if (!owner && settingsPage !== 'password' && settingsPage !== 'mylog') settingsPage = null;
   const box = kind => `<div class="panel form"><small>${t('msg_hint')}</small>
     <div class="chips">${MESSAGE_VARS[kind].map(k => `<button type="button" class="chip" onclick="addVar('${kind}','${k}')">+ ${t('var_' + k)}</button>`).join('')}</div>
     <textarea id="msg-${kind}" rows="${kind === 'receipt' ? 9 : 3}" maxlength="900" aria-label="${t('msg_' + kind)}" oninput="previewMessage('${kind}')">${esc(toLabels(s.messages?.[kind] || originalText(kind)))}</textarea>
@@ -1112,19 +1112,21 @@ function settings() {
       <label>${t('owner_name')}<input id="setowner" maxlength="60" value="${esc(s.owner_name)}"></label>
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
       <button onclick="saveSettings(this)">${t('save')}</button>`,
-    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage,
+    receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, mylog: () => '<div id="mylog" class="stack"></div>',
     password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
       <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
       <button onclick="savePassword(this)">${t('save')}</button>`
   };
-  const titles = { shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password' };
+  const titles = { shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
     : `<h2>${t('nav_settings')}</h2>` + (owner ? menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
       + menuButton('🧾', t('msg_receipt'), t('msg_receipt_note'), "openSettings('receipt')")
       + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
-      + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')") : '')
+      + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
+      + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')") : s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : '')
       + menuButton('🔑', t('change_password'), '', "openSettings('password')");
   if (settingsPage === 'receipt' || settingsPage === 'ready') previewMessage(settingsPage);
+  if (settingsPage === 'mylog') openLog('mylog');
 }
 async function savePassword(btn) {
   const password = $('mypass').value;
@@ -1199,7 +1201,9 @@ function drawNotes() {
   $('notesview').innerHTML = `<h2>${t('nav_notes')}</h2>`
     + (shop.role === 'owner' && shop.days <= 3000 ? `<div class="note-row${shop.days <= 3 ? ' warn' : ''}"><i aria-hidden="true">⏳</i><span>${daysText()}</span><button class="link" onclick="openSettings('sub')">${t(shop.shops.plan === 'trial' ? 'subscribe' : 'renew')}</button></div>` : '')
     + pushRow()
-    + (notes.rows.map(n => n.days !== null && n.days !== undefined
+    + (notes.rows.map(n => n.move
+      ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="view('staff');openLog('stafflog')"><i aria-hidden="true">${n.move === 'in' ? '🟢' : '⚪'}</i><span><b>${t(n.move === 'in' ? 'note_in' : 'note_out', { name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b></span><small>${when(n.at)}</small></button>`
+      : n.days !== null && n.days !== undefined
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openSettings('sub')"><i aria-hidden="true">⏳</i><span>${n.days === 0 ? t('days_last') : n.days === 1 ? t('note_tomorrow') : t('note_days', { days: n.days })}</span><small>${when(n.at)}</small></button>`
       : n.number
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openOrder(${n.number})"><i aria-hidden="true">🧾</i><span><b>${t('note_order', { id: n.number, name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b>${esc(customerName(n.customer))} · ${money(+n.total)}</span><small>${when(n.at)}</small></button>`
@@ -1272,6 +1276,7 @@ async function staffList() {
   const { data, error } = await db.rpc('list_staff');
   if (error) { $('staff').textContent = ''; return fail('fail_staff', error); }
   staff = data;
+  $('attlink').innerHTML = shop.shops.attendance ? menuButton('🕘', t('log_title'), t('log_note'), "openLog('stafflog')") : menuButton('🕘', t('attend_title'), t('attend_offer'), "openSettings('attend')");
   $('staff').innerHTML = staff.map((m, i) => `<div class="panel"><div class="sum"><b>${esc(m.name || loginName(m.email))}</b>${m.name ? `<small dir="ltr">${esc(loginName(m.email))}</small>` : ''}</div><div class="pay">${isPhoneLogin(m.email) ? `<button class="alt" onclick="resetStaff(${i},this)">${t('new_pass_button')}</button>` : ''}<button class="alt danger" onclick="removeStaff(${i})">${t('remove')}</button></div><p id="staffpass${i}" class="bubble" hidden></p></div>`).join('') || t('no_staff');
 }
 async function removeStaff(i) {
@@ -1303,6 +1308,139 @@ $('newcode').onclick = async () => {
   } catch (e) { say(t('offline')); }
   $('newcode').disabled = false;
 };
+
+/* ===== دوام الموظفين: الموقع يُقرأ لحظة الضغط فقط، والقاعدة تحسب البُعد ولا تحفظ الموقع ===== */
+const timeOf = at => new Date(at).toLocaleTimeString(LANG === 'ar' ? 'ar-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit', timeZone: REGION.timeZone });
+const dateIn = at => new Date(at).toLocaleDateString('en-CA', { timeZone: REGION.timeZone });
+const clockIn24 = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: REGION.timeZone });
+const minutesOf = r => r.left_at ? Math.round((Date.parse(r.left_at) - Date.parse(r.arrived_at)) / 60000) : 0;
+const hoursText = m => t('hours', { h: `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` });
+const stillIn = r => !r.left_at && Date.now() - Date.parse(r.arrived_at) < 16 * 3600000;
+const getPlace = () => new Promise((done, stop) => {
+  if (!navigator.geolocation) return stop(new Error('no_place'));
+  navigator.geolocation.getCurrentPosition(p => done(p.coords), e => stop(new Error(e.code === 1 ? 'place_denied' : 'no_place')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+});
+let clockRow = null;
+async function loadClock() {
+  const on = shop.role === 'staff' && shop.shops.attendance && !shop.expired;
+  $('clockbar').hidden = true;
+  if (!on) return;
+  const months = [shopToday()];
+  if (shopToday().endsWith('-01')) months.push(day(-1)); // دوام ليلي بدأ في الشهر الماضي
+  const found = await Promise.all(months.map(first_day => db.rpc('attendance_log', { first_day })));
+  if (found.some(r => r.error)) return;
+  clockRow = found.flatMap(r => r.data || []).find(stillIn) || null;
+  $('clockbar').hidden = false;
+  $('clockbar').className = clockRow ? 'in' : '';
+  $('clockbar').innerHTML = `<span><b>${clockRow ? t('you_arrived', { time: timeOf(clockRow.arrived_at) }) : t('not_arrived')}</b><small>${t('place_note')}</small></span><button type="button" onclick="clockNow('${clockRow ? 'out' : 'in'}',this)">${t(clockRow ? 'i_left' : 'i_arrived')}</button>`;
+}
+async function clockNow(direction, btn) {
+  if (direction === 'out' && !confirm(t('confirm_left'))) return;
+  btn.disabled = true; say(t('reading_place'));
+  try {
+    const place = await getPlace();
+    const { error } = await db.rpc('clock', { direction, at_lat: place.latitude, at_lng: place.longitude, accuracy: place.accuracy });
+    if (error) throw error;
+    await loadClock(); say(t(direction === 'in' ? 'arrived_done' : 'left_done', { time: timeOf(new Date()) }));
+  } catch (e) {
+    const far = /too_far (\d+)/.exec(e.message);
+    say(far ? t('err_too_far', { m: far[1] }) : errText(e));
+    if (/already_in|not_in/.test(e.message)) loadClock();
+  }
+  btn.disabled = false;
+}
+// إعداد الميزة: المالك يحفظ موقع المحل وهو فيه
+function attendPage() {
+  const s = shop.shops;
+  return `<div class="panel"><span>${t('attend_what')}</span><small>${t('attend_privacy')}</small></div>`
+    + (!s.attendance ? `<p class="hint">${t('attend_be_there')}</p><button onclick="savePlace(this)">📍 ${t('attend_start')}</button>`
+      : `<div class="panel form"><b>✅ ${t('attend_on')}</b><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${s.lat},${s.lng}">📍 ${t('see_place')}</a>
+        <label>${t('radius_label')}<select onchange="setAttend(true, shop.shops, +this.value)">${[100, 200, 500].map(m => `<option value="${m}"${m === s.radius ? ' selected' : ''}>${t('meters', { m })}</option>`).join('')}</select></label>
+        <button class="alt" onclick="savePlace(this)">${t('place_again')}</button><button class="alt danger" onclick="stopAttend()">${t('attend_stop')}</button></div>`);
+}
+async function setAttend(enabled, place, radius) {
+  say('');
+  try {
+    const { error } = await db.rpc('set_attendance', { enabled, new_lat: place.lat, new_lng: place.lng, new_radius: radius });
+    if (error) return fail('fail_save_change', error);
+    Object.assign(shop.shops, { attendance: enabled, lat: place.lat, lng: place.lng, radius });
+    settings(); say(t(enabled ? 'attend_saved' : 'attend_stopped'));
+  } catch (e) { say(t('offline')); }
+}
+async function savePlace(btn) {
+  btn.disabled = true; say(t('reading_place'));
+  try {
+    const place = await getPlace();
+    if (place.accuracy > 100) say(t('place_weak', { m: Math.round(place.accuracy) }));
+    else await setAttend(true, { lat: place.latitude, lng: place.longitude }, shop.shops.radius || 200);
+  } catch (e) { say(errText(e)); }
+  btn.disabled = false;
+}
+function stopAttend() { if (confirm(t('confirm_attend_stop'))) setAttend(false, shop.shops, shop.shops.radius); }
+
+/* سجل الدوام: للمالك كل الموظفين، وللموظف دوامه وحده */
+let logRows = [], logMonth = '', logBox = 'stafflog', logOpen = new Set(), logForm = null;
+function closeLog() { $('stafflog').hidden = true; $('staffmain').hidden = false; }
+function openLog(box) {
+  logBox = box; logMonth = shopToday().slice(0, 8) + '01'; logForm = null; logOpen = new Set();
+  if (box === 'stafflog') { $('stafflog').hidden = false; $('staffmain').hidden = true; scrollTo(0, 0); }
+  loadLog();
+}
+async function loadLog() {
+  $(logBox).textContent = t('loading');
+  const { data, error } = await db.rpc('attendance_log', { first_day: logMonth });
+  if (!$(logBox)) return;
+  if (error) { $(logBox).textContent = ''; return fail('error', error); }
+  logRows = data || []; drawLog();
+}
+function moveMonth(by) {
+  const [y, m] = logMonth.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + by, 1));
+  logMonth = d.toISOString().slice(0, 10); logForm = null; loadLog();
+}
+function drawLog() {
+  const owner = logBox === 'stafflog', now = logMonth.slice(0, 7) === shopToday().slice(0, 7);
+  const month = new Date(logMonth + 'T12:00').toLocaleDateString(LANG === 'ar' ? 'ar-JO-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric' });
+  const people = [...new Set(logRows.map(r => r.user_id || r.person))].map(key => {
+    const rows = logRows.filter(r => (r.user_id || r.person) === key);
+    return { key, name: personName(rows[0].person), rows, inside: rows.some(stillIn), days: new Set(rows.map(r => dateIn(r.arrived_at))).size, minutes: rows.reduce((a, r) => a + minutesOf(r), 0) };
+  });
+  const row = r => logForm?.id === r.id ? logEditor() : `<div class="log-row"><span><b>${shortDate(dateIn(r.arrived_at))}</b><small>${timeOf(r.arrived_at)} ${LANG === 'ar' ? '←' : '→'} ${r.left_at ? timeOf(r.left_at) : t(stillIn(r) ? 'still_in' : 'forgot_out')}${r.edited ? ' · ' + t('edited_tag') : ''}</small></span><b>${r.left_at ? hoursText(minutesOf(r)) : ''}</b>${owner ? `<button class="link" onclick="editLog(${r.id})">${t('edit')}</button>` : ''}</div>`;
+  $(logBox).innerHTML = (owner ? winHead(t('log_title'), 'closeLog()') : '')
+    + `<div class="month"><button class="alt" aria-label="${t('month_before')}" onclick="moveMonth(-1)">‹</button><b>${month}</b><button class="alt" aria-label="${t('month_after')}" ${now ? 'disabled' : ''} onclick="moveMonth(1)">›</button></div>`
+    + (people.map((p, i) => `<div class="panel"><button type="button" class="person-head" aria-expanded="${!owner || logOpen.has(p.key)}" onclick="toggleLog(${i})"><span>${p.inside ? '🟢 ' : ''}${esc(p.name)}<small>${p.inside ? t('inside_now') + ' · ' : ''}${t('days_count', { n: p.days })}</small></span><b>${hoursText(p.minutes)}</b></button>${!owner || logOpen.has(p.key) ? p.rows.map(row).join('') : ''}</div>`).join('') || `<p class="hint">${t('no_log')}</p>`)
+    + (!owner ? '' : logForm && !logForm.id ? logEditor() : staff.length ? `<button class="alt" onclick="editLog(null)">+ ${t('add_shift')}</button>` : '');
+  logPeople = people;
+}
+let logPeople = [];
+function toggleLog(i) { if (logBox === 'stafflog') { flip(logOpen, logPeople[i].key); drawLog(); } }
+function editLog(id) {
+  const r = logRows.find(x => x.id === id);
+  logForm = r ? { id, date: dateIn(r.arrived_at), from: clockIn24(r.arrived_at), to: r.left_at ? clockIn24(r.left_at) : '' } : { id: null, staff: staff[0]?.user_id, date: shopToday(), from: '09:00', to: '17:00' };
+  say(''); drawLog();
+}
+function logEditor() {
+  const f = logForm, box = (key, type) => `<input type="${type}" value="${f[key]}" oninput="logForm.${key}=this.value"${type === 'date' ? ` max="${shopToday()}"` : ''}>`;
+  return `<div class="fix-box">${f.id ? '' : `<b>${t('add_shift')}</b><label>${t('staff_one')}<select onchange="logForm.staff=this.value">${staff.map(m => `<option value="${m.user_id}"${m.user_id === f.staff ? ' selected' : ''}>${esc(m.name || loginName(m.email))}</option>`).join('')}</select></label>`}
+    <label>${t('expense_date')}${box('date', 'date')}</label><div class="row2"><label>${t('arrival')}${box('from', 'time')}</label><label>${t('leaving')}${box('to', 'time')}</label></div>
+    <div class="pay"><button onclick="saveLog(this)">${t('save')}</button><button class="alt" onclick="logForm=null;drawLog()">${t('cancel')}</button>${f.id ? `<button class="alt danger" onclick="deleteLog(${f.id})">${t('delete')}</button>` : ''}</div></div>`;
+}
+async function saveLog(btn) {
+  const f = logForm, at = (date, time) => new Date(`${date}T${time}:00${REGION.utcOffset}`);
+  say('');
+  if (!f.date || !f.from) return say(t('err_times'));
+  const arrived = at(f.date, f.from), left = f.to ? at(f.date, f.to) : null;
+  if (left && left <= arrived) left.setTime(left.getTime() + 86400000); // دوام ينتهي بعد منتصف الليل
+  btn.disabled = true;
+  const { error } = await db.rpc('fix_attendance', { row_id: f.id, staff: f.staff || null, new_arrived: arrived.toISOString(), new_left: left && left.toISOString() });
+  if (error) { btn.disabled = false; return fail('fail_save_change', error); }
+  logForm = null; await loadLog(); say(t('log_saved'));
+}
+async function deleteLog(id) {
+  if (!confirm(t('confirm_log_delete'))) return;
+  const { error } = await db.rpc('delete_attendance', { row_id: id });
+  if (error) return fail('fail_save_change', error);
+  logForm = null; loadLog();
+}
 
 /* ===== إدارة المحلات: قائمة أزرار، وكل زر يفتح صفحته ===== */
 let shopList = [], adminPage = null, adminShop = null, adminForm = null, adminFilter = 'all', adminSearch = '', income = null, news = [];
