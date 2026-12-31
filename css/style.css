@@ -1,4 +1,4 @@
-:root{--v:"54"}
+:root{--v:"55"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -253,4 +253,4 @@ button.step-go{background:#fff;color:#0f172a;border:1px solid #99f6e4;text-align
 .order .actions a.long-quick{flex:0 1 auto;padding-inline:12px;background:#dcfce7;color:#14532d;font-size:14px;font-weight:700;white-space:nowrap}
 .day.bad{color:#b91c1c}#filters small{opacity:.8;font-weight:700}
 .order.open .actions a.quick:not(.long-quick){display:none}
-#gap{font-size:17px}#gap.good{color:#047857}.panel.big .after{color:#fff;font-weight:700}
+.panel.big .after{color:#fff;font-weight:700}

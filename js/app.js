@@ -1,4 +1,4 @@
-const APP_VERSION = '54';
+const APP_VERSION = '55';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -1439,7 +1439,7 @@ $('saveprices').onclick = async () => {
 /* ===== المالية: للمالك فقط. بطاقات مختصرة، وكل واحدة تفتح نافذتها ===== */
 const PERIODS = ['today', 'month', 'all'];
 const EXPENSE_CATS = ['rent', 'salaries', 'supplies', 'utilities', 'maintenance', 'transport', 'other'];
-let period = 'today', finWindow = null, finForm = null, fin, finExpenses = [], finMoves = [], finPeople = [], finLatest = 0;
+let period = 'today', finWindow = null, finForm = null, fin, finExpenses = [], finPeople = [], finLatest = 0;
 const periodStart = () => period === 'today' ? shopToday() : period === 'month' ? shopToday().slice(0, 8) + '01' : '2000-01-01';
 const sum = values => round(values.reduce((a, v) => a + +v, 0));
 async function finance() {
@@ -1449,13 +1449,12 @@ async function finance() {
   const results = await Promise.all([
     db.rpc('finance', { period }),
     db.from('expenses').select('*').eq('shop_id', shop.shop_id).gte('spent_on', from).order('spent_on', { ascending: false }).order('id', { ascending: false }).limit(200),
-    db.from('drawer_moves').select('*').eq('shop_id', shop.shop_id).gte('created_at', new Date(from + 'T00:00:00' + REGION.utcOffset).toISOString()).order('id', { ascending: false }).limit(100),
     db.rpc('collections', { period })
   ]);
   if (mine !== finLatest) return;
   const error = results.find(r => r.error)?.error;
   if (error) { fin = null; $('financeview').textContent = ''; return fail('fail_finance', error); }
-  [fin, finExpenses, finMoves, finPeople] = results.map(r => r.data);
+  [fin, finExpenses, finPeople] = results.map(r => r.data);
   drawFinance();
 }
 function setPeriod(p) { period = p; finForm = null; finance(); }
@@ -1472,8 +1471,8 @@ function drawFinance() {
   const tile = (name, icon, value) => `<button class="tile" onclick="openWindow('${name}')"><span>${icon} ${t('win_' + name)}</span><b>${value}</b></button>`;
   $('financeview').innerHTML = !finWindow
     ? periodTabs() + collectedPanel()
-      + (!can('recordMoney') ? '' : `<div class="pay"><button onclick="openWindow('expenses');openForm('expense')">+ ${t('new_expense_short')}</button><button class="alt" onclick="openWindow('box');openForm('${fin.box === null ? 'opening' : 'count'}')">${t(fin.box === null ? 'box_unset' : 'count_box')}</button></div>`)
-      + `<div class="tiles">${tile('box', '💵', fin.box === null ? '—' : money(+fin.box))}${tile('debts', '⏳', money(debtsTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('revenue', '📈', money(revenueTotal()))}</div>`
+      + (!can('recordMoney') ? '' : `<button onclick="openWindow('expenses');openForm('expense')">${t('new_expense')}</button>`)
+      + `<div class="tiles">${tile('box', '💵', money(cashLeft()))}${tile('debts', '⏳', money(debtsTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('revenue', '📈', money(revenueTotal()))}</div>`
       + `<div class="stats"><span>${t('fin_today_orders')}: <b>${fin.today_orders}</b></span><span class="${fin.late ? 'bad' : ''}">${t('fin_late')}: <b>${fin.late}</b></span></div>`
       + menuButton('📊', t('win_report'), t('report_note'), "openWindow('report')")
       + (period === 'today' ? `<a class="wa" target="_blank" rel="noopener" href="${esc('https://wa.me/?text=' + encodeURIComponent(dayText()))}">${t('day_send')}</a>` : '')
@@ -1575,50 +1574,15 @@ function collectedPanel() {
   return `<div class="panel big"><span>${t('collected_' + period)}</span><b dir="auto">${money(collected())}</b><small>${t('cash')} ${money(+fin.cash_in)} · ${t('cliq')} ${money(+fin.cliq_in)}</small>${spent ? `<small class="after">${t('after_expenses', { amount: money(round(collected() - spent)) })}</small>` : ''}</div>`;
 }
 const dayText = () => inArabic(() => [shop.shops.name, `${t('day_title')} ${dmy(shopToday())}`, `${t('fin_today_orders')}: ${fin.today_orders}`, `${t('collected_today')}: ${money(collected())} (${t('cash')} ${money(+fin.cash_in)}، ${t('cliq')} ${money(+fin.cliq_in)})`,
-  `${t('win_expenses')}: ${money(expensesTotal())}`, fin.box === null ? '' : `${t('box_now')}: ${money(+fin.box)}`, `${t('win_debts')}: ${money(debtsTotal())}`].filter(Boolean).join('\n'));
-/* عدّ الصندوق: يكتب المالك ما في الدرج، فنقارنه بحساب التطبيق ونبدأ من العدد الجديد */
-const COUNT_NOTE = /^#count:(-?[\d.]+)$/;
-const gapText = gap => gap === 0 ? t('count_equal') : t(gap < 0 ? 'count_less' : 'count_more', { amount: money(Math.abs(gap)) });
-const countGap = () => finForm.amount === '' ? null : round(+finForm.amount - fin.box);
-function showGap() { const gap = countGap(), el = $('gap'); el.hidden = gap === null; el.className = gap === 0 ? 'good' : 'bad'; el.textContent = gap === null ? '' : gapText(gap); }
-function countForm() {
-  return `<div class="panel form"><b>${t('count_box')}</b><small>${t('count_hint')}</small>${finRow(t('count_expected'), money(+fin.box))}
-    <label>${t('count_actual')}<input id="counted" type="number" min="0" step="0.05" inputmode="decimal" value="${esc(finForm.amount)}" oninput="finForm.amount=this.value;showGap()"></label><b id="gap" hidden></b>
-    <div class="pay"><button id="finsave" onclick="saveCount()">${t('save')}</button><button class="alt" onclick="closeForm()">${t('cancel')}</button></div></div>`;
-}
-async function saveCount() {
-  const amount = round(+finForm.amount), shown = +fin.box;
-  say('');
-  if (finForm.amount === '' || !(amount >= 0)) return say(t('need_amount'));
-  $('finsave').disabled = true;
-  try {
-    // ربما قبض موظف مبلغاً والشاشة مفتوحة
-    const now = await db.rpc('finance', { period });
-    if (now.error) { $('finsave').disabled = false; return fail('fail_finance', now.error); }
-    if (+now.data.box !== shown) { fin = now.data; drawFinance(); showGap(); return say(t('count_changed')); }
-    const gap = round(amount - shown), { error } = await db.from('drawer_moves').insert({ shop_id: shop.shop_id, kind: 'opening', amount, note: `#count:${gap}` });
-    if (error) { $('finsave').disabled = false; return fail('fail_save_change', error); }
-    finForm = null; await finance(); say(`${t('count_saved')} ${gapText(gap)}`);
-  } catch (e) { if ($('finsave')) $('finsave').disabled = false; say(t('offline')); }
-}
-function moveRow(m) {
-  const count = COUNT_NOTE.exec(m.note);
-  return finRow(`${t(count ? 'kind_count' : 'kind_' + m.kind)} · ${new Date(m.created_at).toLocaleDateString('en-GB')}${count ? ' · ' + gapText(+count[1]) : m.note ? ' · ' + esc(m.note) : ''}`, money(+m.amount));
-}
+  `${t('win_expenses')}: ${money(expensesTotal())}`, `${t('box_now')}: ${money(cashLeft())}`, `${t('win_debts')}: ${money(debtsTotal())}`].join('\n'));
+// النقد الذي يجب أن يكون مع المحل من شغل الفترة. بلا رصيد بداية: نحسب ما سُجّل في التطبيق فقط
+const cashLeft = () => round(+fin.cash_in - +fin.cash_expenses);
 function boxWindow() {
   const name = t('period_' + period);
-  const cash = round(+fin.cash_in + +fin.deposits - +fin.withdrawals - +fin.cash_expenses);
-  const unset = fin.box === null;
-  return `<div class="panel big"><span>${t('box_now')}</span><b>${unset ? '—' : money(+fin.box)}</b></div>`
-    + (unset ? `<p class="hint">${t('box_unset_hint')}</p>` : '')
-    + (!can('recordMoney') ? '' : finForm ? finForm.type === 'count' && !unset ? countForm() : moneyForm()
-      : unset ? `<button onclick="openForm('opening')">${t('box_unset')}</button>`
-        : `<button onclick="openForm('count')">${t('count_box')}</button><div class="pay"><button class="alt" onclick="openForm('deposit')">${t('move_deposit')}</button><button class="alt" onclick="openForm('withdraw')">${t('move_withdraw')}</button></div>`)
-    + `<div class="panel"><small>${t('box_movement', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cash_in))}${finRow(t('deposits'), money(+fin.deposits))}${finRow(t('withdrawals'), money(-fin.withdrawals))}${finRow(t('expenses_row'), money(-fin.cash_expenses))}${finRow(t('net'), money(cash), 'total')}</div>`
+  return `<div class="panel big"><span>${t('box_now')}</span><b dir="auto">${money(cashLeft())}</b><small>${t('box_hint')}</small></div>`
+    + `<div class="panel"><small>${t('box_movement', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cash_in))}${finRow(t('expenses_row'), money(-fin.cash_expenses))}${finRow(t('net'), money(cashLeft()), 'total')}</div>`
     + `<div class="panel"><small>${t('box_cliq', { period: name })}</small>${finRow(t('from_orders'), money(+fin.cliq_in))}${finRow(t('expenses_row'), money(-fin.cliq_expenses))}${finRow(t('net'), money(round(fin.cliq_in - fin.cliq_expenses)), 'total')}</div>`
-    + peoplePanel()
-    + (finMoves.length ? `<div class="panel"><small>${t('moves_log')}</small>${finMoves.map(moveRow).join('')}</div>` : '')
-    + (unset || finForm || !can('recordMoney') ? '' : `<button class="link" onclick="openForm('opening')">${t('move_opening')}</button>`);
+    + peoplePanel();
 }
 // سطر لكل شخص: النقد وكليك (الترجيعات مطروحة)
 function peoplePanel() {
@@ -1671,11 +1635,10 @@ function closeForm() { finForm = null; drawFinance(); }
 const formInput = (key, attrs) => `<input ${attrs} value="${esc(finForm[key])}" oninput="finForm.${key}=this.value">`;
 const formSelect = (key, label, options) => `<label>${label}<select onchange="finForm.${key}=this.value">${options.map(([v, text]) => `<option value="${v}"${finForm[key] === v ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
 function moneyForm() {
-  const expense = finForm.type === 'expense';
-  return `<div class="panel form">${expense ? '' : `<b>${t('kind_' + finForm.type)}</b>`}
+  return `<div class="panel form">
     <label>${t('amount_input')}${formInput('amount', 'type="number" min="0" step="0.25" inputmode="decimal"')}</label>
-    ${expense ? `<div class="row2">${formSelect('category', t('expense_category'), EXPENSE_CATS.map(c => [c, t('exp_' + c)]))}${formSelect('method', t('pay_method'), [['cash', t('cash')], ['cliq', t('cliq')]])}</div>
-    <label>${t('expense_date')}${formInput('date', `type="date" max="${shopToday()}"`)}</label>` : ''}
+    <div class="row2">${formSelect('category', t('expense_category'), EXPENSE_CATS.map(c => [c, t('exp_' + c)]))}${formSelect('method', t('pay_method'), [['cash', t('cash')], ['cliq', t('cliq')]])}</div>
+    <label>${t('expense_date')}${formInput('date', `type="date" max="${shopToday()}"`)}</label>
     ${formInput('note', `maxlength="300" aria-label="${t('short_note')}" placeholder="${t('short_note')}"`)}
     <div class="pay"><button id="finsave" onclick="saveMoney()">${t('save')}</button><button class="alt" onclick="closeForm()">${t('cancel')}</button></div></div>`;
 }
@@ -1684,12 +1647,10 @@ const voidForm = () => `<div class="cancel-box">${formInput('note', `maxlength="
 async function saveMoney() {
   const f = finForm, amount = round(+f.amount), note = f.note.trim();
   say('');
-  if (f.amount === '' || !(amount > 0 || (f.type === 'opening' && amount === 0))) return say(t('need_amount'));
-  if (f.type === 'expense' && (!f.date || f.date > shopToday())) return say(t('need_amount'));
+  if (!(amount > 0)) return say(t('need_amount'));
+  if (!f.date || f.date > shopToday()) return say(t('need_amount'));
   $('finsave').disabled = true; // حتى لا تُسجَّل مرتين
-  const { error } = f.type === 'expense'
-    ? await db.from('expenses').insert({ shop_id: shop.shop_id, amount, category: f.category, method: f.method, note, spent_on: f.date })
-    : await db.from('drawer_moves').insert({ shop_id: shop.shop_id, kind: f.type, amount, note });
+  const { error } = await db.from('expenses').insert({ shop_id: shop.shop_id, amount, category: f.category, method: f.method, note, spent_on: f.date });
   if (error) { $('finsave').disabled = false; return fail('fail_save_change', error); }
   finForm = null; finance();
 }
