@@ -1,4 +1,4 @@
-const APP_VERSION = '56';
+const APP_VERSION = '57';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -87,7 +87,7 @@ function drawRequests() {
 function acceptRequest(id) {
   const q = requests.find(x => x.id === id);
   if (bill().items.length && !confirm(t('request_replace'))) return;
-  fromRequest = q; qty = {}; carpets = {}; newTags = new Set(q.address ? ['delivery'] : []);
+  fromRequest = q; qty = {}; carpets = {}; jobs = []; newTags = new Set(q.address ? ['delivery'] : []);
   if (sectionsOf(catalog).includes(q.section)) cat = q.section;
   ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = ''); payMode = 'none';
   $('cname').value = q.name; $('cphone').value = localPhone(intl(q.phone)); $('address').value = q.address; $('note').value = q.note;
@@ -239,14 +239,16 @@ async function enterReferral(btn) {
 /* ===== البيانات الافتراضية ===== */
 // معرّفات الأقسام محفوظة في قاعدة البيانات، فلا تتغير. التسمية المعروضة من ملف النصوص
 const CARPETS = 'سجاد';
-const CATEGORIES = { 'ملابس': 'cat_clothes', [CARPETS]: 'cat_carpets', 'كنب': 'cat_sofas', 'سيارات': 'cat_cars' };
+const CATEGORIES = { 'ملابس': 'cat_clothes', [CARPETS]: 'cat_carpets', 'كنب': 'cat_sofas', 'سيارات': 'cat_cars', 'خياطة': 'cat_sewing' };
+const SEWING = 'خياطة'; // قسم اختياري: لا يظهر إلا لمن اختاره
 const catName = id => t(CATEGORIES[id]);
 // أقسام المحل: يختارها المالك، وإلا كلها
-const sectionsOf = c => { const chosen = Object.keys(CATEGORIES).filter(k => (c.sections || Object.keys(CATEGORIES)).includes(k)); return chosen.length ? chosen : Object.keys(CATEGORIES); };
+const BASE_SECTIONS = Object.keys(CATEGORIES).filter(k => k !== SEWING);
+const sectionsOf = c => { const chosen = Object.keys(CATEGORIES).filter(k => (c.sections || BASE_SECTIONS).includes(k)); return chosen.length ? chosen : BASE_SECTIONS; };
 // رسوم صغيرة للأصناف: حسب الاسم، وإلا حسب القسم. لا يوجد رمز جاهز للسجاد فرسمناه
 const CARPET_ICON = '<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 1v22M29 1v22" stroke="#f59e0b" stroke-width="3" stroke-dasharray="1.5 1.5"/><rect x="5" y="2" width="22" height="20" rx="1" fill="#be123c"/><rect x="8" y="5" width="16" height="14" fill="none" stroke="#fde68a" stroke-width="1.5"/><path d="M16 7l5 5-5 5-5-5z" fill="#fde68a"/></svg>';
-const CAT_ICONS = { 'ملابس': '👔', [CARPETS]: CARPET_ICON, 'كنب': '🛋️', 'سيارات': '🚗' };
-const ITEM_ICONS = [[/بنطلون|بنطال|جينز/, '👖'], [/بدلة|جاكيت|معطف/, '🧥'], [/فستان|عباءة|عباية|ثوب|جلباب|دشداشة|تنورة/, '👗'], [/بلوزة|تيشيرت/, '👕'], [/حذاء|بوط/, '👟'],
+const CAT_ICONS = { 'ملابس': '👔', [CARPETS]: CARPET_ICON, 'كنب': '🛋️', 'سيارات': '🚗', [SEWING]: '🧵' };
+const ITEM_ICONS = [[/زر$|أزرار/, '🔘'], [/بنطلون|بنطال|جينز/, '👖'], [/بدلة|جاكيت|معطف/, '🧥'], [/فستان|عباءة|عباية|ثوب|جلباب|دشداشة|تنورة/, '👗'], [/بلوزة|تيشيرت/, '👕'], [/حذاء|بوط/, '👟'],
   [/حرام|بطانية|لحاف|شرشف|مخدة|فرشة/, '🛏️'], [/ستارة|برداية|ستائر/, '🪟'], [/دفع رباعي|جيب|باص/, '🚙'], [/VIP/i, '✨'], [/زيت|زيوت/, '🛢️'], [/دراي كلين سيارة|تنظيف داخلي/, '🧽']];
 /* خدمات الملابس: لكل خدمة سعر. السعر الأساسي price هو "غسيل وكوي"، و clean "غسيل فقط" */
 const CLOTHES = 'ملابس', SERVICES = ['wash', 'clean', 'iron', 'dry'], EXTRA = ['clean', 'iron', 'dry'];
@@ -265,7 +267,9 @@ items: [// الملابس: غسيل وكوي، القسم، كوي فقط، در
     ['قميص',1,'ملابس',0.5,1.5,0.6],['بنطلون',1,'ملابس',0.5,1.5,0.6],['تيشيرت',1,'ملابس',0.5,1.5,0.6],['بدلة',0,'ملابس',2,3.5],['جاكيت',3,'ملابس',1.5,4],['دشداشة',2,'ملابس',1,3],
     ['جلباب',3,'ملابس',1.5,4],['فستان',0,'ملابس',0,4],['عباءة',0,'ملابس',0,5],['معطف',4,'ملابس',2,5],['تنورة',1.5,'ملابس',0.75],['بطانية مفرد',0,'ملابس',0,0,3],['بطانية مزدوج',0,'ملابس',0,0,4],['لحاف',0,'ملابس',0,0,5],
     ['مقعد كنب',4,'كنب'],['كنبة ثلاثة مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
-    ['غسيل سيارة صغيرة',4,'سيارات'],['غسيل سيارة دفع رباعي',5,'سيارات'],['غسيل VIP',8,'سيارات'],['دراي كلين سيارة',25,'سيارات'],['تغيير زيت',15,'سيارات']].map(([name, price, cat, iron, dry, clean]) => ({ name, price, cat, ...(iron && { iron }), ...(dry && { dry }), ...(clean && { clean }) })),
+    ['غسيل سيارة صغيرة',4,'سيارات'],['غسيل سيارة دفع رباعي',5,'سيارات'],['غسيل VIP',8,'سيارات'],['دراي كلين سيارة',25,'سيارات'],['تغيير زيت',15,'سيارات'],
+    // الخياطة: أسعار تقديرية، لم نجد أسعاراً معلنة
+    ['تقصير بنطلون',1.5,'خياطة'],['تضييق بنطلون',2,'خياطة'],['تغيير سحّاب بنطلون',2,'خياطة'],['تغيير سحّاب جاكيت',4,'خياطة'],['تقصير فستان',3,'خياطة'],['تقصير كم',2,'خياطة'],['رتي',2,'خياطة'],['تركيب زر',0.25,'خياطة']].map(([name, price, cat, iron, dry, clean]) => ({ name, price, cat, ...(iron && { iron }), ...(dry && { dry }), ...(clean && { clean }) })),
   rate: 1.25, // سعر متر السجاد
   sizes: [[2,3],[3,4],[4,4],[4,5]]
 };
@@ -296,7 +300,8 @@ function inArabic(write) { const old = LANG; setLang('ar'); try { return write()
 // أسماء الأصناف تُحفظ بالعربية. بالإنجليزية نعرض الاسم الذي كتبه المالك، أو ترجمة الأصناف الشائعة
 const ITEM_EN = { 'قميص': 'Shirt', 'بنطلون': 'Trousers', 'بنطال': 'Trousers', 'جينز': 'Jeans', 'بدلة': 'Suit', 'عباءة': 'Abaya', 'عباية': 'Abaya', 'فستان': 'Dress', 'ثوب': 'Thobe', 'دشداشة': 'Thobe', 'جاكيت': 'Jacket', 'معطف': 'Coat', 'بلوزة': 'Blouse', 'تيشيرت': 'T-shirt', 'تنورة': 'Skirt', 'حذاء': 'Shoes', 'بوط': 'Shoes', 'شماغ': 'Shemagh', 'ربطة عنق': 'Tie', 'رسوم مستعجل': 'Urgent fee', 'رسوم توصيل': 'Delivery fee', 'جلباب': 'Jilbab', 'بطانية مفرد': 'Single blanket', 'بطانية مزدوج': 'Double blanket',
   'حرام': 'Blanket', 'بطانية': 'Blanket', 'لحاف': 'Duvet', 'شرشف': 'Bed sheet', 'مخدة': 'Pillow', 'فرشة': 'Mattress', 'ستارة': 'Curtain', 'برداية': 'Curtain',
-  'مقعد كنب': 'Sofa seat', 'كنبة ثلاثة مقاعد': '3-seat sofa', 'كنب زاوية': 'Corner sofa', 'غسيل سيارة صغيرة': 'Small car wash', 'غسيل سيارة دفع رباعي': 'SUV wash', 'غسيل VIP': 'VIP wash', 'دراي كلين سيارة': 'Car dry clean', 'تغيير زيت': 'Oil change' };
+  'مقعد كنب': 'Sofa seat', 'كنبة ثلاثة مقاعد': '3-seat sofa', 'كنب زاوية': 'Corner sofa', 'غسيل سيارة صغيرة': 'Small car wash', 'غسيل سيارة دفع رباعي': 'SUV wash', 'غسيل VIP': 'VIP wash', 'دراي كلين سيارة': 'Car dry clean', 'تغيير زيت': 'Oil change',
+  'تقصير بنطلون': 'Shorten trousers', 'تضييق بنطلون': 'Take in trousers', 'توسيع بنطلون': 'Let out trousers', 'تغيير سحّاب بنطلون': 'Trouser zip', 'تغيير سحّاب جاكيت': 'Jacket zip', 'تقصير فستان': 'Shorten dress', 'تقصير كم': 'Shorten sleeves', 'رتي': 'Darning', 'تركيب زر': 'Sew a button', 'تقصير تنورة': 'Shorten skirt', 'تقصير عباءة': 'Shorten abaya', 'تقصير ستارة': 'Shorten curtain', 'تضييق قميص': 'Take in shirt', 'تضييق فستان': 'Take in dress', 'تغيير بطانة جاكيت': 'Jacket lining' };
 const itemName = name => {
   const k = SERVICES.find(k => name.endsWith(` (${STRINGS.ar['svc_' + k]})`)); // "قميص (كوي فقط)" بالإنجليزية
   return LANG === 'ar' || !k ? plainName(name) : `${plainName(name.slice(0, -STRINGS.ar['svc_' + k].length - 3))} (${t('svc_' + k)})`;
@@ -408,7 +413,7 @@ async function accounts(body) {
   return { data, error: error || (data?.error ? { message: data.error } : null) };
 }
 
-let shop, cat = 'ملابس', qty = {}, carpets = {}, catalog, draft;
+let shop, cat = 'ملابس', qty = {}, carpets = {}, jobs = [], catalog, draft; // jobs: خياطة بوصف وسعر خاصين بالطلب
 
 async function refresh() {
   const { data: { session } } = await db.auth.getSession();
@@ -598,7 +603,7 @@ function useCatalog(c) {
     rate: +c.rate,
     sizes: c.sizes.map(([l, w]) => [+l, +w])
   };
-  qty = {}; carpets = {};
+  qty = {}; carpets = {}; jobs = [];
   draw();
 }
 const carpetName = (l, w) => t('carpet_name', { l, w });
@@ -607,6 +612,11 @@ function addCarpet(l, w, n = 1) {
   const key = l + 'x' + w, count = (carpets[key]?.qty || 0) + n;
   if (count > 0) carpets[key] = { l, w, qty: count }; else delete carpets[key];
   draw();
+}
+function addJob() {
+  const name = $('jobname').value.trim(), price = round(+$('jobprice').value);
+  if (!name || !(price > 0)) return say(t('need_job'));
+  say(''); jobs.push({ name, price, cat: SEWING, qty: 1 }); draw();
 }
 function addCustom() {
   const l = round(+$('len').value), w = round(+$('wid').value);
@@ -623,7 +633,7 @@ function drawPay() {
 }
 function bill() {
   const items = catalog.items.flatMap((x, i) => servicesOf(x).map(k => ({ ...itemLineOf(x, k), qty: qty[qtyKey(i, k)] || 0 }))).filter(x => x.qty > 0)
-    .concat(Object.values(carpets).map(c => ({ name: savedCarpet(c.l, c.w), cat: CARPETS, price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })));
+    .concat(Object.values(carpets).map(c => ({ name: savedCarpet(c.l, c.w), cat: CARPETS, price: round(c.l * c.w * catalog.rate), qty: c.qty, l: c.l, w: c.w })), jobs);
   const base = round(items.reduce((a, x) => a + round(x.price * x.qty), 0)), fees = catalog.fees || {};
   if (items.length && newTags.has('urgent') && fees.urgent > 0) items.push({ name: STRINGS.ar.fee_urgent, price: round(base * fees.urgent / 100), cat: 'other', qty: 1 });
   if (items.length && newTags.has('delivery') && fees.delivery > 0) items.push({ name: STRINGS.ar.fee_delivery, price: round(fees.delivery), cat: 'other', qty: 1 });
@@ -635,7 +645,7 @@ function bill() {
 }
 function totals() {
   const b = bill();
-  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${esc(itemLine(x))} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="${t('decrease')}" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
+  $('lines').innerHTML = b.items.map(x => `<div class="sum"><span>${esc(itemLine(x))} ${x.l ? `<button class="alt" style="padding:0 10px" aria-label="${t('decrease')}" onclick="addCarpet(${x.l},${x.w},-1)">−</button>` : jobs.includes(x) ? `<button class="alt" style="padding:0 10px" aria-label="${t('decrease')}" onclick="jobs.splice(${jobs.indexOf(x)},1);draw()">−</button>` : ''}</span><span>${money(round(x.price * x.qty))}</span></div>`).join('')
     + (b.discount ? `<div class="sum"><span>${t('discount')}</span><span>${money(b.discount)}</span></div>` : '')
     + (!b.paid ? '' : b.paid >= b.total ? `<div class="sum"><span>✅ ${t('paid_all')}</span></div>` : `<div class="sum"><span>${t('remaining')}</span><span>${money(round(b.total - b.paid))}</span></div>`);
   if (piecesLine(b.items)) $('lines').innerHTML += `<div class="sum"><b>${piecesLine(b.items)}</b></div>`;
@@ -645,8 +655,8 @@ function totals() {
 }
 // تعديل الأسعار أثناء تسجيل طلب لا يمسح ما اختير: نربط الكميات بالاسم والقسم بدل الترتيب
 function keepPicked(change) {
-  const picked = catalog.items.flatMap((x, i) => SERVICES.map(k => [x.cat + '|' + x.name, k, qty[qtyKey(i, k)]])).filter(([, , n]) => n > 0), rugs = carpets;
-  change(); carpets = rugs;
+  const picked = catalog.items.flatMap((x, i) => SERVICES.map(k => [x.cat + '|' + x.name, k, qty[qtyKey(i, k)]])).filter(([, , n]) => n > 0), rugs = carpets, sewing = jobs;
+  change(); carpets = rugs; jobs = sewing;
   for (const [id, k, n] of picked) {
     const i = catalog.items.findIndex(x => x.cat + '|' + x.name === id);
     if (i >= 0 && servicesOf(catalog.items[i]).includes(k)) qty[qtyKey(i, k)] = n;
@@ -671,15 +681,18 @@ function togglePick(kind, k) {
 }
 async function savePicks(btn) {
   btn.disabled = true; say('');
-  const kept = qty, keptCarpets = carpets;
+  const kept = qty, keptCarpets = carpets, keptJobs = jobs;
   const first = samplePrices && !catalog.sections;
-  const data = { ...structuredClone(catalog), sections: picks.sections, services: picks.services, ...(samplePrices && { sample: true }) };
+  const seed = !samplePrices && picks.sections.includes(SEWING) && !catalog.items.some(x => x.cat === SEWING);
+  const data = { ...structuredClone(catalog), ...(seed && { items: structuredClone([...catalog.items, ...DEFAULTS.items.filter(x => x.cat === SEWING)]) }), sections: picks.sections, services: picks.services, ...(samplePrices && { sample: true }) };
   try {
     const { error } = await db.from('catalogs').upsert({ shop_id: shop.shop_id, data, updated_at: new Date().toISOString() }).select('shop_id').single();
     if (error) { btn.disabled = false; return fail('fail_save_change', error); }
-    picks = null; useCatalog(data); qty = kept; carpets = keptCarpets; draw();
+    picks = null; useCatalog(data); qty = kept; carpets = keptCarpets; jobs = keptJobs; draw();
     if (currentView === 'settings') openSettings(null);
-    if (first) { view('prices'); scrollTo(0, 0); } else say(t('settings_saved'));
+    if (first) { view('prices'); scrollTo(0, 0); }
+    else if (seed) { priceCat = SEWING; view('prices'); scrollTo(0, 0); say(t('sewing_added')); }
+    else say(t('settings_saved'));
   } catch (e) { btn.disabled = false; say(t('offline')); }
 }
 function feesPage() {
@@ -749,6 +762,7 @@ function draw() {
   if (cat === CLOTHES && !catalog.items.some(x => x.cat === CLOTHES && priceFor(x, service) > 0)) $('items').innerHTML += `<div class="panel empty"><span>${t('no_svc_price', { service: t('svc_' + service) })}</span>${shop && can('editPrices') ? `<button type="button" onclick="openPriceList('${service}')">${t('write_prices')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
   if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => itemCard(CARPET_ICON, carpetName(l, w), round(l * w * catalog.rate), carpets[l + 'x' + w]?.qty || 0, `addCarpet(${l},${w})`, `addCarpet(${l},${w},-1)`)).join('')
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
+  if (cat === SEWING) $('items').innerHTML += `<b>${t('job_title')}</b><div class="item custom job"><input id="jobname" maxlength="60" aria-label="${t('job_name')}" placeholder="${t('job_name')}"><input id="jobprice" type="number" min="0" step="any" inputmode="decimal" aria-label="${t('price')}" placeholder="${t('price')}"><button onclick="addJob()">${t('add_plain')}</button></div>`;
   drawSetup();
   totals();
 }
@@ -802,7 +816,7 @@ $('save').onclick = async () => {
       $('label').hidden = !$('label').innerHTML;
       gift = null; clearPoints(); finishRequest(phone);
       shop.shops.last_order_number = data.number;
-      qty = {}; carpets = {}; newTags.clear(); payMode = 'none'; ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = ''); drawTags();
+      qty = {}; carpets = {}; jobs = []; newTags.clear(); payMode = 'none'; ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = ''); drawTags();
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
       if (queue.length) say(t('uploading'));
@@ -1353,7 +1367,8 @@ async function change(id, patch, confirmed = false) {
 /* ===== الأسعار ===== */
 // أصناف شائعة ليست في قائمة المحل: لمسة تضيف الاسم، والمحل يكتب سعره
 const COMMON = { 'ملابس': ['جينز', 'بلوزة', 'شماغ', 'ربطة عنق', 'شرشف', 'ستارة', 'مخدة'], 'كنب': ['كرسي', 'فرشة سرير مفرد', 'فرشة سرير مزدوج'],
-  'سيارات': ['غسيل خارجي فقط', 'غسيل داخلي فقط', 'غسيل محرك', 'تلميع', 'غسيل باص'] };
+  'سيارات': ['غسيل خارجي فقط', 'غسيل داخلي فقط', 'غسيل محرك', 'تلميع', 'غسيل باص'],
+  'خياطة': ['تقصير تنورة', 'تقصير عباءة', 'تقصير ستارة', 'تضييق قميص', 'تضييق فستان', 'توسيع بنطلون', 'تغيير بطانة جاكيت'] };
 /* قائمة الأسعار: قسم واحد في كل مرة، وفي الملابس خدمة واحدة. تظهر القطع التي لها سعر في هذه الخدمة فقط */
 let showEnglish = false, priceCat = 'ملابس', priceSvc = 'wash', addingItem = false, renaming = false, justAdded = new Set();
 const priceKey = () => priceCat === CLOTHES && priceSvc !== 'wash' ? priceSvc : 'price';

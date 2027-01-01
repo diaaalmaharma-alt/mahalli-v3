@@ -39,7 +39,7 @@ footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-w
   <div class="shop"><b id="shop"></b></div>
   <div><h1 id="title">لحظة...</h1><p class="say" id="say"></p></div>
   <form id="form" novalidate hidden>
-    <fieldset id="kinds"><legend>ماذا تريد أن تغسل؟</legend><div class="pick" id="pick"></div></fieldset>
+    <fieldset id="kinds"><legend>ماذا تحتاج؟</legend><div class="pick" id="pick"></div></fieldset>
     <label>التفاصيل <textarea id="note" rows="2" maxlength="300" placeholder="مثال: 3 سجادات كبيرة"></textarea></label>
     <label>اسمك <input id="name" maxlength="60" autocomplete="name" required></label>
     <label>رقم هاتفك <input id="phone" type="tel" dir="ltr" autocomplete="tel" placeholder="07XXXXXXXX" required></label>
@@ -56,7 +56,7 @@ footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-w
 <script>
 const code = (location.hash.match(/^#([0-9a-f]{10})$/) || [])[1];
 const $ = id => document.getElementById(id);
-const KINDS = { 'ملابس': '👔 ملابس', 'سجاد': '🧶 سجاد', 'كنب': '🛋️ كنب', 'سيارات': '🚗 سيارة' };
+const KINDS = { 'ملابس': '👔 ملابس', 'سجاد': '🧶 سجاد', 'كنب': '🛋️ كنب', 'سيارات': '🚗 سيارة', 'خياطة': '🧵 خياطة' };
 const call = (fn, args) => fetch('https://niuakmzrqlnacwntjljd.supabase.co/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: 'sb_publishable_ze0AS0f4H37TJIlyk9Ri0Q_IlnNL36M', 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
 const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const digits = v => v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/\D/g, '');
@@ -72,7 +72,7 @@ async function start() {
     if (!shop) return screen('الصفحة متوقفة حالياً', 'تواصل مع المحل مباشرة.');
     $('shop').textContent = shop.name; document.title = 'اطلب من ' + shop.name;
     screen('أرسل طلبك', 'ونتواصل معك لتأكيد الموعد والسعر.');
-    const chosen = Object.keys(KINDS).filter(k => shop.sections.includes(k)), kinds = chosen.length ? chosen : Object.keys(KINDS);
+    const chosen = Object.keys(KINDS).filter(k => shop.sections.includes(k)), kinds = chosen.length ? chosen : Object.keys(KINDS).filter(k => k !== 'خياطة');
     kinds.forEach(k => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'radio'; i.name = 'kind'; i.value = k; i.checked = kinds.length === 1; s.textContent = KINDS[k]; l.append(i, s); $('pick').append(l); });
     $('kinds').hidden = kinds.length === 1;
     $('wanted').min = day(0); $('wanted').max = day(60); $('form').hidden = false;
@@ -87,7 +87,7 @@ $('locate').onclick = () => {
 $('form').onsubmit = async e => {
   e.preventDefault(); wrong('');
   const phone = digits($('phone').value), kind = document.querySelector('input[name=kind]:checked')?.value;
-  if (!kind) return wrong('اختر ما تريد أن تغسل.');
+  if (!kind) return wrong('اختر ما تحتاجه.');
   if (!$('name').value.trim()) return wrong('اكتب اسمك.');
   if (phone.length < 9 || phone.length > 15) return wrong('تأكد من رقم هاتفك.');
   $('send').disabled = true;

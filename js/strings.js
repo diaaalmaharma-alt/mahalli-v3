@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '56';
+const STRINGS_VERSION = '57';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -763,6 +763,12 @@ const STRINGS = {
     perm_cancel: "إلغاء الطلبات",
     perm_note_cancel: "يلغي الطلب ويعيد المبلغ للزبون",
     perms_hint: "كل موظف يستطيع تسجيل الطلبات وتسليمها. يظهر التغيير عنده عندما يفتح التطبيق من جديد.",
+    cat_sewing: "خياطة",
+    job_title: "شغلة بسعر خاص",
+    job_name: "مثال: تقصير بنطلون 5 سم",
+    need_job: "اكتب وصف الشغلة وسعرها.",
+    sewing_added: "أضفنا أصناف الخياطة بأسعار تقديرية ✅ عدّلها ثم احفظ.",
+    price: "السعر",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -1515,6 +1521,12 @@ const STRINGS = {
     perm_cancel: "Cancel orders",
     perm_note_cancel: "Cancel an order and refund the customer",
     perms_hint: "Every employee can take and deliver orders. Changes show when they reopen the app.",
+    cat_sewing: "Tailoring",
+    job_title: "Custom job",
+    job_name: "e.g. shorten trousers 5 cm",
+    need_job: "Enter the job and its price.",
+    sewing_added: "Tailoring items added with estimated prices ✅ Edit them, then save.",
+    price: "Price",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",
