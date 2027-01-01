@@ -1,4 +1,4 @@
-const APP_VERSION = '59';
+const APP_VERSION = '60';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -87,7 +87,7 @@ function drawRequests() {
 function acceptRequest(id) {
   const q = requests.find(x => x.id === id);
   if (bill().items.length && !confirm(t('request_replace'))) return;
-  fromRequest = q; qty = {}; carpets = {}; jobs = []; newTags = new Set(q.address ? ['delivery'] : []);
+  fromRequest = q; qty = {}; carpets = {}; jobs = []; newSizes = {}; makeForm = null; newTags = new Set(q.address ? ['delivery'] : []);
   if (sectionsOf(catalog).includes(q.section)) cat = q.section;
   ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = ''); payMode = 'none';
   $('cname').value = q.name; $('cphone').value = localPhone(intl(q.phone)); $('address').value = q.address; $('note').value = q.note;
@@ -242,6 +242,19 @@ async function enterReferral(btn) {
 const CARPETS = 'سجاد';
 const CATEGORIES = { 'ملابس': 'cat_clothes', [CARPETS]: 'cat_carpets', 'كنب': 'cat_sofas', 'سيارات': 'cat_cars', 'خياطة': 'cat_sewing' };
 const SEWING = 'خياطة'; // قسم اختياري: لا يظهر إلا لمن اختاره
+/* التفصيل: لكل قطعة مقاساتها وخياراتها. الصنف يُعرف من أول اسمه "تفصيل" */
+const isMake = x => x.cat === SEWING && /^تفصيل(\s|$)/.test(x.name);
+const FABRIC = ['قماش الزبون', 'قماش المحل'];
+const GARMENTS = {
+  'تفصيل ثوب': { icon: '🥼', sizes: ['length', 'neck', 'shoulder', 'chest', 'waist', 'sleeve', 'wrist', 'bottom'], options: [['ياقة رسمية', 'ياقة مدورة', 'بدون ياقة'], ['كم سادة', 'كم كبك']] },
+  'تفصيل بدلة': { icon: '🤵', sizes: ['shoulder', 'chest', 'waist', 'hip', 'sleeve', 'top', 'leg', 'thigh', 'hem'], options: [['قطعتان', 'ثلاث قطع'], ['زر واحد', 'زرّان', 'صفّان']] },
+  'تفصيل بنطلون': { icon: '👖', sizes: ['waist', 'hip', 'thigh', 'leg', 'hem'], options: [['قصّة عادية', 'قصّة ضيقة', 'قصّة واسعة']] },
+  'تفصيل قميص': { icon: '👔', sizes: ['neck', 'shoulder', 'chest', 'waist', 'sleeve', 'wrist', 'top'], options: [['كم طويل', 'كم قصير'], ['كم سادة', 'كم كبك']] },
+  'تفصيل فستان': { icon: '👗', sizes: ['shoulder', 'chest', 'waist', 'hip', 'sleeve', 'length'], options: [['طويل', 'متوسط', 'قصير'], ['كم طويل', 'كم قصير', 'بدون كم']] },
+  'تفصيل عباءة': { icon: '🧕', sizes: ['shoulder', 'chest', 'sleeve', 'length'], options: [['مفتوحة', 'مغلقة']] },
+  'تفصيل جلباب': { icon: '🧥', sizes: ['shoulder', 'chest', 'waist', 'hip', 'sleeve', 'length'], options: [] },
+  'تفصيل تنورة': { icon: '👗', sizes: ['waist', 'hip', 'skirt'], options: [['طويلة', 'متوسطة', 'قصيرة']] }
+};
 const catName = id => t(CATEGORIES[id]);
 // أقسام المحل: يختارها المالك، وإلا كلها
 const BASE_SECTIONS = Object.keys(CATEGORIES).filter(k => k !== SEWING);
@@ -270,7 +283,8 @@ items: [// الملابس: غسيل وكوي، القسم، كوي فقط، در
     ['مقعد كنب',4,'كنب'],['كنبة ثلاثة مقاعد',11,'كنب'],['كنب زاوية',18,'كنب'],
     ['غسيل سيارة صغيرة',4,'سيارات'],['غسيل سيارة دفع رباعي',5,'سيارات'],['غسيل VIP',8,'سيارات'],['دراي كلين سيارة',25,'سيارات'],['تغيير زيت',15,'سيارات'],
     // الخياطة: أسعار تقديرية، لم نجد أسعاراً معلنة
-    ['تقصير بنطلون',1.5,'خياطة'],['تضييق بنطلون',2,'خياطة'],['تغيير سحّاب بنطلون',2,'خياطة'],['تغيير سحّاب جاكيت',4,'خياطة'],['تقصير فستان',3,'خياطة'],['تقصير كم',2,'خياطة'],['رتي',2,'خياطة'],['تركيب زر',0.25,'خياطة']].map(([name, price, cat, iron, dry, clean]) => ({ name, price, cat, ...(iron && { iron }), ...(dry && { dry }), ...(clean && { clean }) })),
+    ['تقصير بنطلون',1.5,'خياطة'],['تضييق بنطلون',2,'خياطة'],['تغيير سحّاب بنطلون',2,'خياطة'],['تغيير سحّاب جاكيت',4,'خياطة'],['تقصير فستان',3,'خياطة'],['تقصير كم',2,'خياطة'],['رتي',2,'خياطة'],['تركيب زر',0.25,'خياطة'],
+    ['تفصيل ثوب',20,'خياطة'],['تفصيل بدلة',80,'خياطة'],['تفصيل بنطلون',12,'خياطة'],['تفصيل قميص',12,'خياطة'],['تفصيل فستان',30,'خياطة'],['تفصيل عباءة',20,'خياطة'],['تفصيل جلباب',25,'خياطة'],['تفصيل تنورة',12,'خياطة']].map(([name, price, cat, iron, dry, clean]) => ({ name, price, cat, ...(iron && { iron }), ...(dry && { dry }), ...(clean && { clean }) })),
   rate: 1.25, // سعر متر السجاد
   sizes: [[2,3],[3,4],[4,4],[4,5]]
 };
@@ -302,12 +316,19 @@ function inArabic(write) { const old = LANG; setLang('ar'); try { return write()
 const ITEM_EN = { 'قميص': 'Shirt', 'بنطلون': 'Trousers', 'بنطال': 'Trousers', 'جينز': 'Jeans', 'بدلة': 'Suit', 'عباءة': 'Abaya', 'عباية': 'Abaya', 'فستان': 'Dress', 'ثوب': 'Thobe', 'دشداشة': 'Thobe', 'جاكيت': 'Jacket', 'معطف': 'Coat', 'بلوزة': 'Blouse', 'تيشيرت': 'T-shirt', 'تنورة': 'Skirt', 'حذاء': 'Shoes', 'بوط': 'Shoes', 'شماغ': 'Shemagh', 'ربطة عنق': 'Tie', 'رسوم مستعجل': 'Urgent fee', 'رسوم توصيل': 'Delivery fee', 'جلباب': 'Jilbab', 'بطانية مفرد': 'Single blanket', 'بطانية مزدوج': 'Double blanket',
   'حرام': 'Blanket', 'بطانية': 'Blanket', 'لحاف': 'Duvet', 'شرشف': 'Bed sheet', 'مخدة': 'Pillow', 'فرشة': 'Mattress', 'ستارة': 'Curtain', 'برداية': 'Curtain',
   'مقعد كنب': 'Sofa seat', 'كنبة ثلاثة مقاعد': '3-seat sofa', 'كنب زاوية': 'Corner sofa', 'غسيل سيارة صغيرة': 'Small car wash', 'غسيل سيارة دفع رباعي': 'SUV wash', 'غسيل VIP': 'VIP wash', 'دراي كلين سيارة': 'Car dry clean', 'تغيير زيت': 'Oil change',
-  'تقصير بنطلون': 'Shorten trousers', 'تضييق بنطلون': 'Take in trousers', 'توسيع بنطلون': 'Let out trousers', 'تغيير سحّاب بنطلون': 'Trouser zip', 'تغيير سحّاب جاكيت': 'Jacket zip', 'تقصير فستان': 'Shorten dress', 'تقصير كم': 'Shorten sleeves', 'رتي': 'Darning', 'تركيب زر': 'Sew a button', 'تقصير تنورة': 'Shorten skirt', 'تقصير عباءة': 'Shorten abaya', 'تقصير ستارة': 'Shorten curtain', 'تضييق قميص': 'Take in shirt', 'تضييق فستان': 'Take in dress', 'تغيير بطانة جاكيت': 'Jacket lining' };
+  'تقصير بنطلون': 'Shorten trousers', 'تضييق بنطلون': 'Take in trousers', 'توسيع بنطلون': 'Let out trousers', 'تغيير سحّاب بنطلون': 'Trouser zip', 'تغيير سحّاب جاكيت': 'Jacket zip', 'تقصير فستان': 'Shorten dress', 'تقصير كم': 'Shorten sleeves', 'رتي': 'Darning', 'تركيب زر': 'Sew a button', 'تقصير تنورة': 'Shorten skirt', 'تقصير عباءة': 'Shorten abaya', 'تقصير ستارة': 'Shorten curtain', 'تضييق قميص': 'Take in shirt', 'تضييق فستان': 'Take in dress', 'تغيير بطانة جاكيت': 'Jacket lining',
+  'تفصيل ثوب': 'Custom thobe', 'تفصيل بدلة': 'Custom suit', 'تفصيل بنطلون': 'Custom trousers', 'تفصيل قميص': 'Custom shirt', 'تفصيل فستان': 'Custom dress', 'تفصيل عباءة': 'Custom abaya', 'تفصيل جلباب': 'Custom jilbab', 'تفصيل تنورة': 'Custom skirt',
+  'قماش الزبون': "customer's fabric", 'قماش المحل': 'shop fabric', 'ياقة رسمية': 'formal collar', 'ياقة مدورة': 'round collar', 'بدون ياقة': 'no collar', 'كم سادة': 'plain cuff', 'كم كبك': 'French cuff', 'قطعتان': '2 pieces', 'ثلاث قطع': '3 pieces', 'زر واحد': 'one button', 'زرّان': 'two buttons', 'صفّان': 'double-breasted',
+  'قصّة عادية': 'regular fit', 'قصّة ضيقة': 'slim fit', 'قصّة واسعة': 'wide fit', 'كم طويل': 'long sleeve', 'كم قصير': 'short sleeve', 'بدون كم': 'sleeveless', 'طويل': 'long', 'متوسط': 'midi', 'قصير': 'short', 'طويلة': 'long', 'متوسطة': 'midi', 'قصيرة': 'short', 'مفتوحة': 'open', 'مغلقة': 'closed' };
 const itemName = name => {
   const k = SERVICES.find(k => name.endsWith(` (${STRINGS.ar['svc_' + k]})`)); // "قميص (كوي فقط)" بالإنجليزية
   return LANG === 'ar' || !k ? plainName(name) : `${plainName(name.slice(0, -STRINGS.ar['svc_' + k].length - 3))} (${t('svc_' + k)})`;
 };
-const plainName = name => LANG === 'ar' ? name : catalog.items.find(x => x.name === name)?.en || ITEM_EN[name] || name;
+const plainName = name => {
+  if (LANG === 'ar') return name;
+  const made = /^(تفصيل [^(]+) \((.+)\)$/.exec(name); // "تفصيل ثوب (قماش الزبون، ياقة رسمية)"
+  return made ? `${plainName(made[1])} (${made[2].split('، ').map(x => ITEM_EN[x] || x).join(', ')})` : catalog.items.find(x => x.name === name)?.en || ITEM_EN[name] || name;
+};
 const lineName = x => LANG === 'ar' ? x.name : x.l && x.w ? carpetName(x.l, x.w) : itemName(x.name);
 const customerName = name => name === STRINGS.ar.erased_name ? t('erased_name') : name;
 
@@ -604,7 +625,7 @@ function useCatalog(c) {
     rate: +c.rate,
     sizes: c.sizes.map(([l, w]) => [+l, +w])
   };
-  qty = {}; carpets = {}; jobs = [];
+  qty = {}; carpets = {}; jobs = []; newSizes = {}; makeForm = null;
   draw();
 }
 const carpetName = (l, w) => t('carpet_name', { l, w });
@@ -692,7 +713,7 @@ async function savePicks(btn) {
     picks = null; useCatalog(data); qty = kept; carpets = keptCarpets; jobs = keptJobs; draw();
     if (currentView === 'settings') openSettings(null);
     if (first) { view('prices'); scrollTo(0, 0); }
-    else if (seed) { priceCat = SEWING; view('prices'); scrollTo(0, 0); say(t('sewing_added')); }
+    else if (seed) { priceCat = SEWING; priceSew = 'fix'; view('prices'); scrollTo(0, 0); say(t('sewing_added')); }
     else say(t('settings_saved'));
   } catch (e) { btn.disabled = false; say(t('offline')); }
 }
@@ -743,9 +764,9 @@ function itemCard(icon, name, price, n, plus, minus, type) {
     : `<div class="item"><button type="button" class="pick" onclick="${plus}">${top}</button></div>`;
 }
 /* ===== مقاسات الزبون: لقسم الخياطة. محفوظة على رقم هاتفه، وتظهر في الطلب الجديد وداخل الطلب ===== */
-const SIZES = ['length', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'leg'];
+const SIZES = ['neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'wrist', 'length', 'bottom', 'top', 'skirt', 'leg', 'thigh', 'hem'];
 const sizeBook = {}; // آخر 9 خانات من الرقم ← المقاسات، أو null إن لم تُسجَّل
-let sizeForm = null, sizeHtml = '';
+let sizeForm = null, sizeSig = '', sewTab = 'fix', makeForm = null, newSizes = {}; // newSizes: مقاسات كُتبت في التفصيل وتُحفظ مع الطلب
 const sizeKey = phone => { const d = digits(phone || ''); return d && validPhone(d) ? intl(d).slice(-9) : ''; };
 const sewing = items => items.some(x => x.cat === SEWING);
 async function loadSizes(key) {
@@ -761,9 +782,53 @@ function redrawSizes() { drawSizes(); if (currentView === 'orders') list(); }
 function drawSizes() {
   const on = !!shop && !!catalog && cat === SEWING;
   $('sizebox').hidden = !on;
-  const html = on ? sizesBox($('cphone').value) || `<div class="panel sizes"><b>📏 ${t('sizes_book')}</b><small>${t('sizes_need_phone')}</small><button type="button" class="alt" onclick="askSizePhone()">${t('sizes_write_phone')}</button></div>` : '';
-  // لا نعيد رسمه إن لم يتغير: ترك خانة الهاتف والضغط على زر هنا يحدثان معاً، وإعادة الرسم تضيّع الضغطة
-  if (html !== sizeHtml) $('sizebox').innerHTML = sizeHtml = html;
+  if (!on) { $('sizebox').innerHTML = sizeSig = ''; return; }
+  const key = sizeKey($('cphone').value), book = key ? sizeBook[key] : null;
+  if (key && book === undefined) loadSizes(key);
+  // لا نعيد الرسم إلا إن تغيّر ما يُعرض: ترك خانة الهاتف والضغط على زر هنا يحدثان معاً، وإعادة الرسم تضيّع الضغطة
+  const sig = JSON.stringify([LANG, key, book === undefined ? 0 : book, makeForm && [makeForm.name, makeForm.picks], !makeForm && sizeForm?.key]);
+  if (sig === sizeSig) return;
+  sizeSig = sig;
+  $('sizebox').innerHTML = makeForm ? makeBox(book) : sizesBox($('cphone').value) || `<div class="panel sizes"><b>📏 ${t('sizes_book')}</b><small>${t('sizes_need_phone')}</small><button type="button" class="alt" onclick="askSizePhone()">${t('sizes_write_phone')}</button></div>`;
+}
+/* تفصيل قطعة: خيارات، ثم مقاساتها هي فقط، ثم السعر. تُضاف سطراً واحداً على الطلب */
+function openMake(i) {
+  const x = catalog.items[i], g = GARMENTS[x.name];
+  makeForm = { name: x.name, price: x.price, note: '', sizes: {}, groups: [FABRIC, ...(g?.options || [])], picks: [FABRIC[0]], keys: g?.sizes || SIZES };
+  draw(); $('sizebox').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+function pickOption(n, value) { makeForm.picks[n] = makeForm.picks[n] === value && n ? null : value; drawSizes(); }
+function makeBox(book) {
+  const f = makeForm, value = k => f.sizes[k] ?? newSizes[k] ?? book?.sizes[k] ?? '';
+  return `<div class="panel sizes form"><b>${GARMENTS[f.name]?.icon || '🧵'} ${esc(itemName(f.name))}</b>
+    ${f.groups.map((g, n) => `<div class="chips" role="group">${g.map(v => `<button type="button" class="chip${f.picks[n] === v ? ' on' : ''}" aria-pressed="${f.picks[n] === v}" onclick="pickOption(${n},'${v}')">${esc(LANG === 'ar' ? v : ITEM_EN[v])}</button>`).join('')}</div>`).join('')}
+    <b>📏 ${t('make_sizes')}</b>${book ? `<small>${t('make_known')}</small>` : ''}
+    <div class="size-grid">${f.keys.map(k => `<label>${t('size_' + k)}<input type="number" min="0" max="300" step="any" inputmode="decimal" value="${esc(String(value(k)))}" oninput="makeForm.sizes.${k}=this.value"></label>`).join('')}</div>
+    <input maxlength="40" aria-label="${t('make_note')}" placeholder="${t('make_note')}" value="${esc(f.note)}" oninput="makeForm.note=this.value">
+    <label>${t('make_price')}<input type="number" min="0" step="any" inputmode="decimal" value="${esc(String(f.price))}" oninput="makeForm.price=this.value"></label>
+    <div class="pay"><button type="button" onclick="addMake()">${t('make_add')}</button><button type="button" class="alt" onclick="makeForm=null;draw()">${t('cancel')}</button></div></div>`;
+}
+function addMake() {
+  const f = makeForm, price = round(+f.price), typed = {};
+  if (!(price > 0)) return say(t('need_make_price'));
+  for (const [k, v] of Object.entries(f.sizes)) { if (v === '') continue; if (!(+v > 0 && +v <= 300)) return say(t('need_size', { name: t('size_' + k) })); typed[k] = round(+v); }
+  Object.assign(newSizes, typed);
+  const details = [...f.picks.filter(Boolean), f.note.trim().replace(/[()]/g, '')].filter(Boolean).join('، ');
+  jobs.push({ name: `${f.name} (${details})`.slice(0, 100), price, cat: SEWING, qty: 1 });
+  makeForm = null; draw(); say(t('make_added'));
+}
+// بعد حفظ الطلب: ما كُتب من مقاسات يُضاف إلى دفتر الزبون، والباقي يبقى كما هو
+async function keepNewSizes(phone) {
+  const key = sizeKey(phone), typed = newSizes; newSizes = {};
+  if (!key || !Object.keys(typed).length) return;
+  try {
+    const old = await db.rpc('get_sizes', { mobile: key });
+    if (old.error) throw old.error;
+    const sizes = { ...old.data?.sizes, ...typed }, note = old.data?.note || '';
+    const { error } = await db.rpc('save_sizes', { mobile: key, new_sizes: sizes, new_note: note });
+    if (error) throw error;
+    sizeBook[key] = { sizes, note, day: shopToday() };
+  } catch (e) { say(t('sizes_failed')); }
 }
 function askSizePhone() { $('cphone').scrollIntoView({ block: 'center' }); $('cphone').focus({ preventScroll: true }); }
 function sizesBox(phone) {
@@ -801,17 +866,22 @@ function draw() {
   if (!services.includes(service)) service = services[0];
   // كم قطعة اختيرت في كل خدمة، حتى لا تُنسى عند التنقل بينها
   const picked = k => round(catalog.items.reduce((a, x, i) => a + (x.cat === CLOTHES ? qty[qtyKey(i, k)] || 0 : 0), 0));
-  $('items').innerHTML = (services.length > 1 ? `<div class="tabs service" style="grid-template-columns:repeat(${services.length},1fr)">${services.map(k => `<button type="button" class="${k === service ? 'on' : ''}" onclick="service='${k}';draw()">${t('svc_' + k)}${picked(k) ? `<b class="count">${picked(k)}</b>` : ''}</button>`).join('')}</div>` : '')
+  const sewn = make => round(catalog.items.reduce((a, x, i) => a + (x.cat === SEWING && isMake(x) === make ? qty[i] || 0 : 0), 0) + jobs.filter(x => isMake(x) === make).length);
+  if (cat !== SEWING) makeForm = null;
+  const sewTabs = cat !== SEWING ? '' : `<div class="tabs service" style="grid-template-columns:repeat(2,1fr)">${['fix', 'make'].map(k => `<button type="button" class="${k === sewTab ? 'on' : ''}" onclick="sewTab='${k}';makeForm=null;draw()">${t('sew_' + k)}${sewn(k === 'make') ? `<b class="count">${sewn(k === 'make')}</b>` : ''}</button>`).join('')}</div>`;
+  $('items').innerHTML = sewTabs + (services.length > 1 ? `<div class="tabs service" style="grid-template-columns:repeat(${services.length},1fr)">${services.map(k => `<button type="button" class="${k === service ? 'on' : ''}" onclick="service='${k}';draw()">${t('svc_' + k)}${picked(k) ? `<b class="count">${picked(k)}</b>` : ''}</button>`).join('')}</div>` : '')
     + catalog.items.map((x, i) => {
       const price = priceFor(x, cat === CLOTHES ? service : 'wash'), key = qtyKey(i, cat === CLOTHES ? service : 'wash');
-      if (x.cat !== cat || !(price > 0)) return '';
+      if (x.cat !== cat || !(price > 0) || (cat === SEWING && isMake(x) !== (sewTab === 'make'))) return '';
+      if (isMake(x)) return `<div class="item${makeForm?.name === x.name ? ' on' : ''}"><button type="button" class="pick" onclick="openMake(${i})"><i aria-hidden="true">${GARMENTS[x.name]?.icon || '🧵'}</i>${esc(itemName(x.name).replace(/^تفصيل /, ''))}<small>${t('make_from', { amount: money(price) })}</small></button></div>`;
       return itemCard(itemIcon(x.name, x.cat), esc(itemName(x.name)), price, qty[key] || 0, `setQty('${key}',(qty['${key}']||0)+1)`, `setQty('${key}',(qty['${key}']||0)-1)`, `setQty('${key}',this.value)`);
     }).join('');
   if (cat !== CARPETS && shop && can('editPrices')) $('items').innerHTML += `<button type="button" class="add-card" onclick="addFromOrder()"><i>+</i>${t(cat === CLOTHES ? 'add_piece' : 'add_service')}</button>`;
   if (cat === CLOTHES && !catalog.items.some(x => x.cat === CLOTHES && priceFor(x, service) > 0)) $('items').innerHTML += `<div class="panel empty"><span>${t('no_svc_price', { service: t('svc_' + service) })}</span>${shop && can('editPrices') ? `<button type="button" onclick="openPriceList('${service}')">${t('write_prices')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
   if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => itemCard(CARPET_ICON, carpetName(l, w), round(l * w * catalog.rate), carpets[l + 'x' + w]?.qty || 0, `addCarpet(${l},${w})`, `addCarpet(${l},${w},-1)`)).join('')
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
-  if (cat === SEWING) $('items').innerHTML += `<b>${t('job_title')}</b><div class="item custom job"><input id="jobname" maxlength="60" aria-label="${t('job_name')}" placeholder="${t('job_name')}"><input id="jobprice" type="number" min="0" step="any" inputmode="decimal" aria-label="${t('price')}" placeholder="${t('price')}"><button onclick="addJob()">${t('add_plain')}</button></div>`;
+  if (cat === SEWING && sewTab === 'make' && !catalog.items.some(isMake)) $('items').innerHTML += `<div class="panel empty"><span>${t('make_empty')}</span>${shop && can('editPrices') ? `<button type="button" onclick="openMakePrices()">✨ ${t('ready_make')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
+  if (cat === SEWING && sewTab === 'fix') $('items').innerHTML += `<b>${t('job_title')}</b><div class="item custom job"><input id="jobname" maxlength="60" aria-label="${t('job_name')}" placeholder="${t('job_name')}"><input id="jobprice" type="number" min="0" step="any" inputmode="decimal" aria-label="${t('price')}" placeholder="${t('price')}"><button onclick="addJob()">${t('add_plain')}</button></div>`;
   drawSizes();
   drawSetup();
   totals();
@@ -832,7 +902,8 @@ function setDue(value) { $('due').innerHTML = dueOptions(value); }
 // السيارة تخلص اليوم، وغيرها بعد يومين
 const carOrder = () => { const items = catalog ? bill().items : []; // عند بدء التشغيل لا توجد أسعار بعد
   return items.length ? allCars(items) : cat === CARS; };
-function resetDue() { dueChanged = false; setDue(day(carOrder() ? 0 : 2)); }
+const usualDue = () => day(carOrder() ? 0 : catalog && jobs.some(isMake) ? 7 : 2); // التفصيل أسبوع
+function resetDue() { dueChanged = false; setDue(usualDue()); }
 function drawCar() {
   const only = carOrder(), some = only || bill().items.some(x => x.cat === CARS);
   $('platebox').hidden = !some;
@@ -841,13 +912,14 @@ function drawCar() {
   $('cname').placeholder = t(only ? 'name_optional' : 'customer_name');
   $('cphone').placeholder = only ? t('phone_optional') : t('phone_short');
   $('cphone').dir = only && !$('cphone').value ? document.documentElement.dir : 'ltr';
-  if (!dueChanged && $('due').options.length && $('due').value !== day(only ? 0 : 2)) setDue(day(only ? 0 : 2));
+  if (!dueChanged && $('due').options.length && $('due').value !== usualDue()) setDue(usualDue());
 }
 $('due').onchange = () => dueChanged = true;
 $('save').onclick = async () => {
   const phone = digits($('cphone').value), b = bill(), due = $('due').value, only = allCars(b.items);
   const plate = $('platebox').hidden ? '' : cleanPlate($('cplate').value), name = $('cname').value.trim() || (only ? plate : '');
   say('');
+  if (makeForm) { if (cat !== SEWING) { cat = SEWING; draw(); } $('sizebox').scrollIntoView({ block: 'center' }); return say(t('make_finish', { name: itemName(makeForm.name) })); }
   if (!b.items.length) return say(t('need_items'));
   if (only ? !name : !name || !phone) return say(t(only ? 'need_plate' : 'need_customer'));
   if (phone ? !validPhone(phone) : !only) return say(t('need_phone'));
@@ -864,7 +936,7 @@ $('save').onclick = async () => {
       $('sent').hidden = !phone; // بلا رقم لا توجد رسالة
       $('label').innerHTML = clothLabel({ number: data.number, customer_name: name, ...b });
       $('label').hidden = !$('label').innerHTML;
-      gift = null; clearPoints(); finishRequest(phone);
+      gift = null; clearPoints(); finishRequest(phone); keepNewSizes(phone); makeForm = null;
       shop.shops.last_order_number = data.number;
       qty = {}; carpets = {}; jobs = []; newTags.clear(); payMode = 'none'; ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = ''); drawTags();
       $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
@@ -1427,9 +1499,11 @@ const COMMON = { 'ملابس': ['جينز', 'بلوزة', 'شماغ', 'ربطة 
 /* قائمة الأسعار: قسم واحد في كل مرة، وفي الملابس خدمة واحدة. تظهر القطع التي لها سعر في هذه الخدمة فقط */
 let showEnglish = false, priceCat = 'ملابس', priceSvc = 'wash', addingItem = false, renaming = false, justAdded = new Set();
 const priceKey = () => priceCat === CLOTHES && priceSvc !== 'wash' ? priceSvc : 'price';
-const shownInList = x => x.cat === priceCat && (priceCat !== CLOTHES || x[priceKey()] > 0 || justAdded.has(x));
+let priceSew = 'fix';
+const shownInList = x => x.cat === priceCat && (priceCat !== SEWING || isMake(x) === (priceSew === 'make') || justAdded.has(x)) && (priceCat !== CLOTHES || x[priceKey()] > 0 || justAdded.has(x));
 // من شاشة الطلب الجديد: يفتح أسعار القسم نفسه مع قائمة الإضافة
-function addFromOrder() { priceCat = cat; priceSvc = service; view('prices'); addingItem = true; editor(); scrollTo(0, 0); }
+function addFromOrder() { priceCat = cat; priceSvc = service; priceSew = sewTab; view('prices'); addingItem = true; editor(); scrollTo(0, 0); }
+function openMakePrices() { priceCat = SEWING; priceSew = 'make'; view('prices'); fillReady(); }
 function openPriceList(service) { priceCat = CLOTHES; priceSvc = service; view('prices'); }
 function pricePage(change) { change(); addingItem = renaming = false; justAdded = new Set(); editor(); }
 function suggest(name) {
@@ -1437,7 +1511,7 @@ function suggest(name) {
   if (!x) draft.items.push(x = { name, price: 0, cat: priceCat });
   justAdded.add(x); addingItem = false; editor(); focusItem(x);
 }
-function addItem() { const x = { name: '', price: 0, cat: priceCat }; draft.items.push(x); justAdded.add(x); addingItem = false; renaming = true; editor(); focusItem(x); }
+function addItem() { const x = { name: priceCat === SEWING && priceSew === 'make' ? 'تفصيل ' : '', price: 0, cat: priceCat }; draft.items.push(x); justAdded.add(x); addingItem = false; renaming = true; editor(); focusItem(x); }
 function focusItem(x) { const box = $('item' + draft.items.indexOf(x)); box.scrollIntoView({ block: 'center' }); box.querySelector('input').focus(); }
 function removeItem(i) {
   const x = draft.items[i];
@@ -1445,9 +1519,10 @@ function removeItem(i) {
   draft.items.splice(i, 1); editor();
 }
 // القائمة الجاهزة: تضيف الناقص فقط، ولا تغيّر سعراً كتبه المحل
+const readyItems = () => DEFAULTS.items.filter(x => x.cat === priceCat && (priceCat === CLOTHES || (priceCat === SEWING && isMake(x) === (priceSew === 'make'))));
 function fillReady() {
-  for (const ready of DEFAULTS.items.filter(x => x.cat === CLOTHES)) {
-    const mine = draft.items.find(y => y.cat === CLOTHES && y.name.trim() === ready.name);
+  for (const ready of readyItems()) {
+    const mine = draft.items.find(y => y.cat === priceCat && y.name.trim() === ready.name);
     if (!mine) draft.items.push({ ...ready });
     else for (const k of ['price', ...EXTRA]) if (!(mine[k] > 0) && ready[k] > 0) mine[k] = ready[k];
   }
@@ -1468,15 +1543,16 @@ function editor() {
     return;
   }
   const list = draft.items.map((x, i) => [x, i]).filter(([x]) => shownInList(x));
-  const known = [...draft.items.filter(x => x.cat === priceCat && !shownInList(x)).map(x => x.name), ...DEFAULTS.items.filter(x => x.cat === priceCat).map(x => x.name), ...(COMMON[priceCat] || [])];
+  const known = [...draft.items.filter(x => x.cat === priceCat && !shownInList(x)).map(x => x.name), ...DEFAULTS.items.filter(x => x.cat === priceCat).map(x => x.name), ...(COMMON[priceCat] || [])].filter(name => priceCat !== SEWING || isMake({ name, cat: SEWING }) === (priceSew === 'make'));
   const missing = [...new Set(known)].filter(name => name && !list.some(([x]) => x.name.trim() === name));
-  const readyLeft = clothes && DEFAULTS.items.some(r => r.cat === CLOTHES && !draft.items.some(y => y.cat === CLOTHES && y.name.trim() === r.name));
+  const readyLeft = readyItems().some(r => !draft.items.some(y => y.cat === priceCat && y.name.trim() === r.name));
   $('editor').innerHTML = tabs
+    + (priceCat === SEWING ? `<div class="tabs service" style="grid-template-columns:repeat(2,1fr)">${['fix', 'make'].map(k => `<button type="button" class="${k === priceSew ? 'on' : ''}" onclick="pricePage(()=>priceSew='${k}')">${t('sew_' + k)}</button>`).join('')}</div>${priceSew === 'make' ? `<p class="hint">${t('make_price_hint')}</p>` : ''}` : '')
     + (clothes && services.length > 1 ? `<div class="tabs service" style="grid-template-columns:repeat(${services.length},1fr)">${services.map(k => `<button type="button" class="${k === priceSvc ? 'on' : ''}" onclick="pricePage(()=>priceSvc='${k}')">${t('svc_' + k)}</button>`).join('')}</div>` : '')
     + (!list.length ? `<p class="hint">${t('no_items_yet')}</p>`
       : renaming ? `<div class="price-list">${list.map(([x, i]) => `<div class="price-row" id="item${i}"><input aria-label="${t('edit_item_name')}" placeholder="${t('edit_item_name')}" maxlength="40" value="${esc(x.name)}" oninput="draft.items[${i}].name=this.value">${box(x[key] || '', t('edit_price'), `draft.items[${i}].${key}`)}<button class="x" aria-label="${t('delete')}" onclick="removeItem(${i})">✕</button>${showEnglish ? `<input class="en" dir="ltr" maxlength="40" aria-label="${t('en_name')}" placeholder="${esc(ITEM_EN[x.name] || t('en_name'))}" value="${esc(x.en || '')}" oninput="draft.items[${i}].en=this.value">` : ''}</div>`).join('')}</div>`
       : `<div class="price-grid">${list.map(([x, i]) => `<label class="price-card" id="item${i}"><span>${esc(itemName(x.name))}</span>${box(x[key] || '', itemName(x.name), `draft.items[${i}].${key}`)}</label>`).join('')}</div>`)
-    + (readyLeft ? `<button class="outline" onclick="fillReady()">✨ ${t('ready_list')}</button>` : '')
+    + (readyLeft ? `<button class="outline" onclick="fillReady()">✨ ${t(clothes ? 'ready_list' : priceSew === 'make' ? 'ready_make' : 'ready_fix')}</button>` : '')
     + (addingItem ? `<div class="panel"><b>${t('choose_item')}</b><div class="chips">${missing.map(name => `<button type="button" class="chip" onclick="suggest(this.dataset.name)" data-name="${esc(name)}">+ ${esc(itemName(name))}</button>`).join('')}</div><button class="alt" onclick="addItem()">${t('other_item')}</button></div>`
       : `<div class="pay"><button class="alt" onclick="${missing.length ? 'addingItem=true;editor()' : 'addItem()'}">${t('add_item')}</button>${list.length ? `<button class="alt" aria-pressed="${renaming}" onclick="renaming=!renaming;editor()">${t(renaming ? 'done_editing' : 'edit_names')}</button>` : ''}</div>`)
     + (renaming ? `<button class="link" aria-pressed="${showEnglish}" onclick="showEnglish=!showEnglish;editor()">🌐 ${t('en_names')}</button>` : '');
@@ -1486,7 +1562,7 @@ $('saveprices').onclick = async () => {
   draft.items = draft.items.filter(x => x.name.trim() || x.price > 0 || EXTRA.some(k => x[k] > 0)); // سطر فارغ تُرك
   draft.items.forEach(x => { x.name = x.name.trim(); x.price = round(x.price); x.en = (x.en || '').trim(); if (!x.en) delete x.en; for (const k of EXTRA) { x[k] = x.cat === CLOTHES ? round(x[k] || 0) : 0; if (!(x[k] > 0)) delete x[k]; } });
   const bad = draft.items.find(x => !x.name || !(x.price > 0 || EXTRA.some(k => x[k] > 0)));
-  if (bad) { priceCat = bad.cat; justAdded.add(bad); renaming = !bad.name; editor(); return say(bad.name ? t('need_price_for', { name: bad.name }) : t('need_item_data')); }
+  if (bad) { priceCat = bad.cat; priceSew = isMake(bad) ? 'make' : 'fix'; justAdded.add(bad); renaming = !bad.name; editor(); return say(bad.name ? t('need_price_for', { name: bad.name }) : t('need_item_data')); }
   if (!(draft.rate > 0) || draft.sizes.some(([l, w]) => !(l > 0 && w > 0))) { priceCat = CARPETS; editor(); return say(t(draft.rate > 0 ? 'need_size_data' : 'need_rate')); }
   delete draft.sample; // صارت أسعار المحل
   const first = samplePrices;
