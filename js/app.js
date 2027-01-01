@@ -1,4 +1,4 @@
-const APP_VERSION = '57';
+const APP_VERSION = '58';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -169,6 +169,7 @@ function savePoints(btn) {
 }
 function clearPoints() { if (gift) { $('disc').value = Math.max(0, round((+$('disc').value || 0) - gift.amount)) || ''; gift = null; totals(); } pts = null; $('loyal').hidden = true; $('loyal').innerHTML = ''; }
 async function checkPoints() {
+  drawSizes();
   clearPoints();
   const phone = digits($('cphone').value);
   if (!shop?.shops.points_on || !phone || !validPhone(phone)) return;
@@ -741,6 +742,51 @@ function itemCard(icon, name, price, n, plus, minus, type) {
   return n > 0 ? `<div class="item on"><span>${top}</span><span class="qty"><button type="button" aria-label="${t('add_plain')}" onclick="${plus}">+</button>${type ? `<input type="number" min="0" step="any" aria-label="${t('quantity')}" value="${n}" onchange="${type}">` : `<b>${n}</b>`}<button type="button" class="alt" aria-label="${t('decrease')}" onclick="${minus}">−</button></span></div>`
     : `<div class="item"><button type="button" class="pick" onclick="${plus}">${top}</button></div>`;
 }
+/* ===== مقاسات الزبون: لقسم الخياطة. محفوظة على رقم هاتفه، وتظهر في الطلب الجديد وداخل الطلب ===== */
+const SIZES = ['length', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'leg'];
+const sizeBook = {}; // آخر 9 خانات من الرقم ← المقاسات، أو null إن لم تُسجَّل
+let sizeForm = null;
+const sizeKey = phone => { const d = digits(phone || ''); return d && validPhone(d) ? intl(d).slice(-9) : ''; };
+const sewing = items => items.some(x => x.cat === SEWING);
+async function loadSizes(key) {
+  if (key in sizeBook) return;
+  sizeBook[key] = undefined;
+  try {
+    const { data, error } = await db.rpc('get_sizes', { mobile: key });
+    if (error) throw error;
+    sizeBook[key] = data || null; redrawSizes();
+  } catch (e) { delete sizeBook[key]; }
+}
+function redrawSizes() { drawSizes(); if (currentView === 'orders') list(); }
+function drawSizes() {
+  const on = !!shop && !!catalog && cat === SEWING;
+  $('sizebox').hidden = !on;
+  $('sizebox').innerHTML = on ? sizesBox($('cphone').value) || `<p class="hint">📏 ${t('sizes_need_phone')}</p>` : '';
+}
+function sizesBox(phone) {
+  const key = sizeKey(phone);
+  if (!key) return '';
+  const now = sizeBook[key];
+  if (now === undefined) { loadSizes(key); return `<div class="panel sizes"><b>📏 ${t('sizes_title')}</b><small>${t('loading')}</small></div>`; }
+  if (sizeForm?.key === key) return `<div class="panel sizes form"><b>📏 ${t('sizes_title')}</b><div class="size-grid">${SIZES.map(k => `<label>${t('size_' + k)}<input type="number" min="0" max="300" step="any" inputmode="decimal" value="${esc(String(sizeForm.sizes[k] ?? ''))}" oninput="sizeForm.sizes.${k}=this.value"></label>`).join('')}</div>
+    <input maxlength="300" placeholder="${t('sizes_note')}" aria-label="${t('sizes_note')}" value="${esc(sizeForm.note)}" oninput="sizeForm.note=this.value">
+    <div class="pay"><button type="button" onclick="saveSizes(this)">${t('save')}</button><button type="button" class="alt" onclick="sizeForm=null;redrawSizes()">${t('cancel')}</button></div></div>`;
+  const edit = can('createOrder') ? `<button type="button" class="link" onclick="openSizes('${key}')">${t(now ? 'edit' : 'sizes_add')}</button>` : '';
+  return !now ? (edit && `<div class="panel sizes"><div class="sum"><b>📏 ${t('sizes_none')}</b>${edit}</div></div>`)
+    : `<div class="panel sizes"><div class="sum"><b>📏 ${t('sizes_title')}</b>${edit}</div><div class="size-list">${SIZES.filter(k => now.sizes[k]).map(k => `<span>${t('size_' + k)} <b>${now.sizes[k]}</b></span>`).join('')}</div>${now.note ? `<span>${esc(now.note)}</span>` : ''}<small>${t('sizes_day', { date: dmy(now.day) })}</small></div>`;
+}
+function openSizes(key) { const now = sizeBook[key]; sizeForm = { key, sizes: { ...now?.sizes }, note: now?.note || '' }; redrawSizes(); }
+async function saveSizes(btn) {
+  const f = sizeForm, clean = {};
+  for (const k of SIZES) { const v = f.sizes[k]; if (v === undefined || v === '' || v === null) continue; if (!(+v > 0 && +v <= 300)) return say(t('need_size', { name: t('size_' + k) })); clean[k] = round(+v); }
+  say(''); btn.disabled = true;
+  try {
+    const { error } = await db.rpc('save_sizes', { mobile: f.key, new_sizes: clean, new_note: f.note.trim() });
+    if (error) { btn.disabled = false; return fail('fail_save_change', error); }
+    sizeBook[f.key] = Object.keys(clean).length || f.note.trim() ? { sizes: clean, note: f.note.trim(), day: shopToday() } : null;
+    sizeForm = null; redrawSizes(); say(t('sizes_saved'));
+  } catch (e) { btn.disabled = false; say(t('offline')); }
+}
 function setQty(i, v) { qty[i] = Math.max(0, round(+v || 0)); draw(); }
 function draw() {
   const sections = sectionsOf(catalog);
@@ -763,6 +809,7 @@ function draw() {
   if (cat === CARPETS) $('items').innerHTML = catalog.sizes.map(([l, w]) => itemCard(CARPET_ICON, carpetName(l, w), round(l * w * catalog.rate), carpets[l + 'x' + w]?.qty || 0, `addCarpet(${l},${w})`, `addCarpet(${l},${w},-1)`)).join('')
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
   if (cat === SEWING) $('items').innerHTML += `<b>${t('job_title')}</b><div class="item custom job"><input id="jobname" maxlength="60" aria-label="${t('job_name')}" placeholder="${t('job_name')}"><input id="jobprice" type="number" min="0" step="any" inputmode="decimal" aria-label="${t('price')}" placeholder="${t('price')}"><button onclick="addJob()">${t('add_plain')}</button></div>`;
+  drawSizes();
   drawSetup();
   totals();
 }
@@ -1124,7 +1171,10 @@ function toggleCard(id) {
   opened.has(id) ? opened.delete(id) : opened.add(id);
   const el = $('order' + id), isOpen = el.classList.toggle('open', opened.has(id));
   el.querySelector('.who').setAttribute('aria-expanded', isOpen);
-  if (isOpen) loadPhotos(orders.find(o => o.id === id));
+  if (!isOpen) return;
+  const o = orders.find(x => x.id === id);
+  loadPhotos(o);
+  if ($('sizes' + id)) $('sizes' + id).innerHTML = sizesBox(o.customer_phone); // نقرأ المقاسات عند فتح الطلب فقط
 }
 // زر الاسم لا يحتاج onclick خاصاً به: ضغطته تصل إلى البطاقة، ووجود الاثنين يفتحها ويغلقها معاً
 function cardTap(event, id) {
@@ -1300,6 +1350,7 @@ function card(o) {
       ${cancelled || !o.customer_phone ? '' : contactRow(o.customer_phone, text, remind ? o.id : 0, linkTail(o))}
       <div class="sum"><span dir="ltr">${esc(o.customer_phone)}</span><span>${new Date(o.created_at).toLocaleDateString('en-GB')}</span></div>
       <span>${o.items.map(x => esc(itemLine(x))).join('<br>')}</span>
+      ${cancelled || !sewing(o.items) ? '' : `<div id="sizes${o.id}">${opened.has(o.id) ? sizesBox(o.customer_phone) : ''}</div>`}
       <div id="photos${o.id}" class="photos">${photosView(o)}</div>
       ${piecesLine(o.items) ? `<b>${piecesLine(o.items)}</b>` : ''}
       <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>
