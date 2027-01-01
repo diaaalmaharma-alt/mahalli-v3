@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="65">
+<meta name="app-version" content="66">
 <meta name="theme-color" content="#070e1a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
@@ -13,7 +13,7 @@
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
 <script>try{if(localStorage.getItem('theme')==='light'){document.documentElement.dataset.theme='light';document.querySelector('[name=theme-color]').content='#dff3fe'}}catch(e){}</script>
-<link href="css/style.css?v=65" rel="stylesheet">
+<link href="css/style.css?v=66" rel="stylesheet">
 </head>
 <body>
 <div class="card">
@@ -79,6 +79,14 @@
     <div class="col-main">
       <div class="win-head"><button type="button" class="back" data-al="back" onclick="leaveNew()"></button><h2 data-t="nav_new"></h2></div>
       <p id="draftnote" class="note" hidden></p>
+      <div id="voice" class="panel voice">
+        <button id="mic" type="button" aria-expanded="false"></button>
+        <div id="voicebox" class="stack" hidden>
+          <textarea id="voicetext" rows="2" maxlength="500" data-ph="voice_example" data-al="voice_start"></textarea>
+          <button id="voicefill" type="button" class="alt" data-t="voice_fill"></button>
+        </div>
+        <div id="voiceout" aria-live="polite" hidden></div>
+      </div>
       <div id="memberlink" hidden></div>
       <label id="platebox" hidden><span aria-hidden="true">🚗</span><input id="cplate" inputmode="tel" dir="ltr" maxlength="15" autocomplete="off" data-ph="plate" data-al="plate"></label>
       <div class="row2">
@@ -130,7 +138,8 @@
 <button id="update" type="button" data-t="update_ready" hidden></button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=65"></script>
-<script src="js/app.js?v=65"></script>
+<script src="js/strings.js?v=66"></script>
+<script src="js/voice.js?v=66"></script>
+<script src="js/app.js?v=66"></script>
 </body>
 </html>

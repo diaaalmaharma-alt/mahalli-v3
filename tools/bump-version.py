@@ -9,7 +9,7 @@ def sub(path, pattern, count):
     assert n == count, f'{path}: {n} != {count}'
     path.write_text(text, 'utf-8')
 sub(html, r'(name="app-version" content=")\d+(")', 1)
-sub(html, r'(\?v=)\d+(")', 3)
+sub(html, r'(\?v=)\d+(")', 4)
 sub(root / 'js/app.js', r"(APP_VERSION = ')\d+(')", 1)
 sub(root / 'js/strings.js', r"(STRINGS_VERSION = ')\d+(')", 1)
 sub(root / 'css/style.css', r'(--v:")\d+(")', 1)

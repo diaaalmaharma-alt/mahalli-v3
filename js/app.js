@@ -1,4 +1,4 @@
-const APP_VERSION = '65';
+const APP_VERSION = '66';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -459,6 +459,7 @@ function translatePage() {
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
   $('version').textContent = t('version', { v: APP_VERSION });
   $('lang').textContent = t('switch_short'); $('lang').setAttribute('aria-label', t('switch_lang'));
+  drawMic();
 }
 
 /* ===== الحساب والمحل ===== */
@@ -1007,6 +1008,66 @@ $('save').onclick = async () => {
   $('save').disabled = false;
 };
 
+/* ===== احكي الطلب: الموظف يحكي أو يكتب، والتطبيق يعبّئ الشاشة، ثم يراجع ويحفظ بنفسه. الفهم في js/voice.js ===== */
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let listening = null, micBlocked = !Speech, voiceSet = null; // voiceSet: ما عبّأه الصوت آخر مرة
+const itemsSign = () => JSON.stringify([qty, carpets, jobs]);
+function drawMic() {
+  $('mic').textContent = listening ? '⏹️ ' + t('voice_stop') : '🎤 ' + t('voice_start');
+  $('mic').className = listening ? 'danger' : '';
+}
+function openVoice() { $('voicebox').hidden = false; $('mic').setAttribute('aria-expanded', 'true'); }
+function voiceOff(text) { micBlocked = true; say(text); $('voicetext').focus(); }
+$('mic').onclick = () => {
+  if (listening) return listening.stop();
+  openVoice();
+  if (micBlocked) { $('voicetext').focus(); return say(t('voice_no_mic')); }
+  const mic = new Speech(); let heard = '', failed = '';
+  mic.lang = 'ar-JO'; mic.interimResults = true; mic.maxAlternatives = 1;
+  mic.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(' ').trim(); $('voicetext').value = heard; };
+  mic.onerror = e => failed = e.error;
+  mic.onend = () => {
+    listening = null; drawMic();
+    if (/not-allowed|service-not-allowed|audio-capture|language-not-supported/.test(failed)) return voiceOff(t('voice_no_mic'));
+    if (heard) fillFromVoice(); else if (failed !== 'aborted') say(t(failed === 'network' ? 'offline' : 'voice_nothing'));
+  };
+  try { mic.start(); listening = mic; say(''); $('voicetext').value = ''; $('voiceout').hidden = true; drawMic(); } catch (e) { voiceOff(t('voice_no_mic')); }
+};
+$('voicefill').onclick = () => $('voicetext').value.trim() ? fillFromVoice() : $('voicetext').focus();
+function fillFromVoice() {
+  const offeredHere = sectionsOf(catalog), list = catalog.items.map((x, i) => ({ x, i })).filter(({ x }) => offeredHere.includes(x.cat) && !isMake(x) && servicesOf(x).length);
+  const r = readOrder($('voicetext').value, list.map(({ x }) => x.name));
+  const rugs = offeredHere.includes(CARPETS) ? r.carpets : [], any = rugs.length || r.items.length;
+  // إعادة الحكي تمسح ما عبّأه الصوت قبلها، حتى لا تبقى أصناف زبون أو رقمه مع زبون آخر. ما اختاره الموظف بيده لا يُمسح دون سؤال
+  const old = voiceSet, untouched = old && itemsSign() === old.items;
+  if (any && bill().items.length && !untouched && !confirm(t('voice_replace'))) return;
+  if (old) {
+    for (const id of ['cname', 'cphone', 'note']) if (old[id] && $(id).value === old[id]) $(id).value = '';
+    old.tags.forEach(k => newTags.delete(k));
+    if (old.due && $('due').value === old.due) resetDue();
+  }
+  if (any || untouched) { qty = {}; carpets = {}; jobs = []; }
+  if (any) {
+    for (const c of rugs) { const l = round(c.l), w = round(c.w), key = l + 'x' + w; carpets[key] = { l, w, qty: (carpets[key]?.qty || 0) + c.qty }; }
+    for (const { id, qty: n } of r.items) { const { x, i } = list[id], key = qtyKey(i, servicesOf(x)[0]); qty[key] = (qty[key] || 0) + n; }
+    cat = rugs.length ? CARPETS : list[r.items[0].id].x.cat;
+  }
+  if (r.name) $('cname').value = r.name;
+  if (r.phone) $('cphone').value = r.phone;
+  if (r.note) $('note').value = r.note;
+  const tags = r.tags.filter(k => !newTags.has(k)); tags.forEach(k => newTags.add(k));
+  if (r.due !== null) { dueChanged = true; setDue(day(r.due)); }
+  voiceSet = { items: itemsSign(), cname: r.name, cphone: r.phone, note: r.note, tags, due: r.due === null ? '' : day(r.due) };
+  clearCustomer(); drawTags(); draw();
+  if (r.name || r.phone) customerTyping({ target: $(r.phone ? 'cphone' : 'cname') }); // زبون سابق: يظهر رقمه بلمسة
+  const missing = [...(!any && !r.missing.includes('size') ? ['items'] : []), ...r.missing, ...(!r.name && !$('cname').value ? ['name'] : []), ...(r.due === null ? ['due'] : [])];
+  $('voiceout').hidden = false;
+  $('voiceout').innerHTML = `<b>${t('voice_check')}</b>` + missing.map(k => `<span class="bad">• ${t('voice_miss_' + k)}</span>`).join('')
+    + (r.unknown.length ? `<span>${t('voice_unknown', { words: esc(r.unknown.join(' ')) })}</span>` : '');
+  saveDraft();
+}
+function closeVoice() { if (listening) { listening.onend = null; listening.abort(); listening = null; } voiceSet = null; $('voicetext').value = ''; $('voicebox').hidden = $('voiceout').hidden = true; $('mic').setAttribute('aria-expanded', 'false'); drawMic(); }
+
 /* ===== الطلب الذي لم يُحفظ بعد: نسخة على هذا الجهاز فقط، تعود إذا أُعيد فتح التطبيق ===== */
 const newKey = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 let orderKey = newKey(); // يبقى نفسه حتى يُحفظ الطلب، فلا تتكرر المحاولة
@@ -1015,7 +1076,7 @@ const DRAFT_FIELDS = ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'addr
 function dropDraft() { clearTimeout(draftTimer); $('draftnote').hidden = true; try { localStorage.removeItem('draft'); } catch (e) { /* اختياري */ } }
 function emptyForm() {
   qty = {}; carpets = {}; jobs = []; newSizes = {}; makeForm = null; fromRequest = null; newTags.clear(); payMode = 'none'; DRAFT_FIELDS.forEach(id => $(id).value = ''); drawTags();
-  $('method').value = 'cash'; orderKey = newKey(); clearCustomer(); resetDue(); draw(); dropDraft();
+  $('method').value = 'cash'; orderKey = newKey(); clearCustomer(); closeVoice(); resetDue(); draw(); dropDraft();
 }
 function discardDraft() { if (!confirm(t('draft_confirm'))) return; clearPoints(); emptyForm(); }
 let draftTimer;

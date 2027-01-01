@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '65';
+const STRINGS_VERSION = '66';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -28,6 +28,20 @@ const STRINGS = {
     recheck: 'التحقق من التفعيل',
 
     nav_new: 'طلب جديد',
+    voice_start: 'احكي الطلب',
+    voice_stop: 'خلصت',
+    voice_fill: 'عبّئ الطلب',
+    voice_example: 'مثال: أبو محمد، سجادتين، ثلاثة بأربعة، التسليم الخميس',
+    voice_no_mic: 'الميكروفون غير متاح هنا. اكتب الطلب كما تحكيه ثم اضغط «عبّئ الطلب».',
+    voice_nothing: 'لم أسمع شيئاً. اضغط الزر واحكِ من جديد.',
+    voice_replace: 'في الطلب أصناف اخترتها. هل نستبدلها بما حكيته؟',
+    voice_check: 'راجع الطلب قبل الحفظ.',
+    voice_miss_items: 'لم أفهم الأصناف. اخترها بيدك.',
+    voice_miss_size: 'قياس السجاد ناقص أو غير واضح.',
+    voice_miss_count: 'عدد القطع لا يطابق القياسات. راجعه.',
+    voice_miss_name: 'اسم الزبون ناقص.',
+    voice_miss_due: 'لم تذكر موعد التسليم، فوضعنا الموعد المعتاد.',
+    voice_unknown: 'كلام لم أفهمه: {words}',
     nav_orders: 'الطلبات',
     nav_prices: 'الأسعار',
     nav_staff: 'الموظفون',
@@ -928,6 +942,20 @@ const STRINGS = {
     trial_hint: "14-day free trial with every feature. No payment needed.",
     recheck: "Check activation",
     nav_new: "New order",
+    voice_start: "Say the order",
+    voice_stop: "Done",
+    voice_fill: "Fill the order",
+    voice_example: "In Arabic: أبو محمد، سجادتين، ثلاثة بأربعة، التسليم الخميس",
+    voice_no_mic: "The microphone is not available here. Type the order in Arabic as you would say it, then tap Fill the order.",
+    voice_nothing: "I heard nothing. Tap the button and speak again.",
+    voice_replace: "You already picked items. Replace them with what you said?",
+    voice_check: "Check the order before saving.",
+    voice_miss_items: "I did not understand the items. Pick them by hand.",
+    voice_miss_size: "A carpet size is missing or unclear.",
+    voice_miss_count: "The number of pieces does not match the sizes. Check it.",
+    voice_miss_name: "The customer name is missing.",
+    voice_miss_due: "No due date was said, so we used the usual one.",
+    voice_unknown: "Words I did not understand: {words}",
     nav_orders: "Orders",
     nav_prices: "Prices",
     nav_staff: "Staff",
