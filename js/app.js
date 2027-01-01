@@ -745,7 +745,7 @@ function itemCard(icon, name, price, n, plus, minus, type) {
 /* ===== مقاسات الزبون: لقسم الخياطة. محفوظة على رقم هاتفه، وتظهر في الطلب الجديد وداخل الطلب ===== */
 const SIZES = ['length', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'leg'];
 const sizeBook = {}; // آخر 9 خانات من الرقم ← المقاسات، أو null إن لم تُسجَّل
-let sizeForm = null;
+let sizeForm = null, sizeHtml = '';
 const sizeKey = phone => { const d = digits(phone || ''); return d && validPhone(d) ? intl(d).slice(-9) : ''; };
 const sewing = items => items.some(x => x.cat === SEWING);
 async function loadSizes(key) {
@@ -761,7 +761,9 @@ function redrawSizes() { drawSizes(); if (currentView === 'orders') list(); }
 function drawSizes() {
   const on = !!shop && !!catalog && cat === SEWING;
   $('sizebox').hidden = !on;
-  $('sizebox').innerHTML = on ? sizesBox($('cphone').value) || `<div class="panel sizes"><b>📏 ${t('sizes_book')}</b><small>${t('sizes_need_phone')}</small><button type="button" class="alt" onclick="askSizePhone()">${t('sizes_write_phone')}</button></div>` : '';
+  const html = on ? sizesBox($('cphone').value) || `<div class="panel sizes"><b>📏 ${t('sizes_book')}</b><small>${t('sizes_need_phone')}</small><button type="button" class="alt" onclick="askSizePhone()">${t('sizes_write_phone')}</button></div>` : '';
+  // لا نعيد رسمه إن لم يتغير: ترك خانة الهاتف والضغط على زر هنا يحدثان معاً، وإعادة الرسم تضيّع الضغطة
+  if (html !== sizeHtml) $('sizebox').innerHTML = sizeHtml = html;
 }
 function askSizePhone() { $('cphone').scrollIntoView({ block: 'center' }); $('cphone').focus({ preventScroll: true }); }
 function sizesBox(phone) {
