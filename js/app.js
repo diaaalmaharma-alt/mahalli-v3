@@ -1424,7 +1424,7 @@ async function cancelOrder() {
 let fixing = null;
 function askEdit(id) {
   const o = id && orders.find(x => x.id === id);
-  fixing = o ? { id, name: realName(o), phone: o.customer_phone, plate: o.plate || '', discount: +o.discount, refund: '', add: '',
+  fixing = o ? { id, seen: o.edited_at || null, name: realName(o), phone: o.customer_phone, plate: o.plate || '', discount: +o.discount, refund: '', add: '',
     lines: o.items.map(x => ({ ...x, price: +x.price, qty: +x.qty })) } : null;
   if (o) { editing = cancelling = paying = null; }
   list();
@@ -1501,9 +1501,10 @@ async function saveEdit(btn) {
   if (below && !f.refund) return say(t('need_refund_method'));
   btn.disabled = true;
   try {
-    const { data, error } = await db.rpc('edit_order', { order_id: f.id, new_name: name, new_phone: phone, new_items: lines, new_discount: round(f.discount), refund: below ? f.refund : null });
+    const { data, error } = await db.rpc('edit_order', { order_id: f.id, new_name: name, new_phone: phone, new_items: lines, new_discount: round(f.discount), refund: below ? f.refund : null, check_edit: true, seen_edit: f.seen });
     if (!error && plate !== (o.plate || '')) await db.from('orders').update({ plate }).eq('id', f.id);
     if (!error) { fixing = null; delete histories[f.id]; await load(); return say(t('edit_done', { id: o.number, total: money(+data) })); }
+    if (/order_changed/.test(error.message)) { fixing = null; await load(); return say(t('err_changed')); } // عدّله جهاز آخر بعد أن فتحناه
     fail('fail_save_change', error);
   } catch (e) { say(t('offline')); }
   btn.disabled = false;

@@ -1809,7 +1809,7 @@ const SERVER_ERRORS = [
   [/row-level security|permission denied|owner only|admin only/i, 'err_denied'],
   [/بس صاحب المحل/, 'err_owner_only'], [/مربوط بمحل/, 'err_already_member'], [/الرمز غلط/, 'err_bad_code'],
   [/ما لقينا هالموظف/, 'err_no_staff'], [/مش مفعّل/, 'err_inactive'], [/ما لقينا المحل/, 'err_no_shop'],
-  [/total_below_paid|paid_decrease/, 'err_below_paid'], [/refund_required/, 'need_refund_method'], [/order_closed/, 'err_closed'],
+  [/total_below_paid|paid_decrease/, 'err_below_paid'], [/refund_required/, 'need_refund_method'], [/order_closed/, 'err_closed'], [/order_changed/, 'err_changed'],
   [/income_not_found/, 'err_income'], [/bad_amount/, 'need_amount'],
   [/bad_shop/, 'need_shop_name'],
   [/customer_has_open/, 'err_has_open'], [/customer_has_debt/, 'err_has_debt'],
