@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '62';
+const STRINGS_VERSION = '63';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',
@@ -828,8 +828,8 @@ const STRINGS = {
     confirm_back_ready: "إرجاع الطلب رقم {id} إلى «جاهز»؟ المبلغ المقبوض يبقى كما هو.",
     stepped_back: "رجع الطلب رقم {id} خطوة ✅",
     err_changed: "تغيّر الطلب من جهاز آخر. راجعه ثم حاول مرة أخرى.",
-    contact_phone: "رقم المحل للزبائن",
-    contact_phone_hint: "يظهر للزبون زر اتصال وواتساب في صفحة متابعة الطلب وصفحة الطلب من الإنترنت. اتركه فارغاً لإخفائه.",
+    contact_phone: "أرقام المحل للزبائن",
+    contact_phone_hint: "تظهر أزرارها للزبون في صفحة متابعة الطلب وصفحة الطلب من الإنترنت. اترك الرقم فارغاً لإخفائه.",
     step_contact: "أضف رقم المحل لزبائنك",
     paid_fixed: "تم تصحيح المبلغ ✅",
     note_new_shop: "محل جديد سجّل: {shop}",
@@ -869,6 +869,10 @@ const STRINGS = {
     errors_none: "لا توجد أخطاء ✅",
     errors_hits: "تكرر: {n}",
     errors_clear: "تم إصلاحه",
+    number_label: "الرقم {n}",
+    number_name: "اسم الرقم، مثل: التوصيل",
+    number_add: "+ إضافة رقم آخر",
+    need_number_use: "اختر لكل رقم: اتصال أو واتساب أو الاثنين.",
     err_unknown: 'خطأ غير متوقع ({message})',
     switch_lang: 'English',
     switch_short: 'EN',
@@ -1686,8 +1690,8 @@ const STRINGS = {
     confirm_back_ready: "Move order {id} back to \"Ready\"? The amount paid stays as it is.",
     stepped_back: "Order {id} moved back ✅",
     err_changed: "This order changed on another device. Check it, then try again.",
-    contact_phone: "Shop number for customers",
-    contact_phone_hint: "Customers see call and WhatsApp buttons on the tracking page and the online order page. Leave it empty to hide them.",
+    contact_phone: "Shop numbers for customers",
+    contact_phone_hint: "Customers see call and WhatsApp buttons on the tracking page and the online order page. Leave a number empty to hide it.",
     step_contact: "Add your shop number for customers",
     paid_fixed: "Amount corrected ✅",
     note_new_shop: "New shop signed up: {shop}",
@@ -1727,6 +1731,10 @@ const STRINGS = {
     errors_none: "No errors ✅",
     errors_hits: "Times: {n}",
     errors_clear: "Fixed",
+    number_label: "Number {n}",
+    number_name: "Number name (optional): shop, delivery...",
+    number_add: "+ Add another number",
+    need_number_use: "For each number choose call, WhatsApp or both.",
     err_unknown: "Unexpected error ({message})",
     switch_lang: "العربية",
     switch_short: "ع",

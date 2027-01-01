@@ -1,4 +1,4 @@
-const APP_VERSION = '62';
+const APP_VERSION = '63';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -132,9 +132,29 @@ function linkPage() {
 }
 async function copyText(text) { try { await navigator.clipboard.writeText(text); say(t('copied')); } catch (e) { prompt('', text); } }
 // التقييم والمتابعة طلب بلا مقابل: جوجل وفيسبوك يمنعان مكافأتهما
+/* أرقام المحل: حتى ثلاثة، ولكل رقم اسم اختياري واستعماله */
+let numbers = null;
+const loadNumbers = () => { const list = (shop.shops.contacts || []).map(x => ({ ...x, phone: localPhone(x.phone) })); return list.length ? list : [{ phone: '', label: '', call: true, wa: true }]; };
+function numbersBox() {
+  numbers = numbers || loadNumbers();
+  const use = (x, i, key, text) => `<label class="switch"><span>${text}</span><input type="checkbox" role="switch" id="num${key}${i}"${x[key] ? ' checked' : ''} onchange="numbers[${i}].${key}=this.checked"></label>`;
+  return numbers.map((x, i) => `<div class="number-box"><input type="tel" dir="ltr" maxlength="20" aria-label="${t('number_label', { n: i + 1 })}" placeholder="${TEXT_VARS.phoneExample}" value="${esc(x.phone)}" oninput="numbers[${i}].phone=this.value" onchange="landline(${i})">
+      ${numbers.length > 1 || x.label ? `<input maxlength="20" aria-label="${t('number_name')}" placeholder="${t('number_name')}" value="${esc(x.label)}" oninput="numbers[${i}].label=this.value">` : ''}
+      <div class="uses">${use(x, i, 'call', '📞 ' + t('call'))}${use(x, i, 'wa', '💬 ' + t('whatsapp'))}</div>
+      ${numbers.length > 1 ? `<button type="button" class="link" onclick="numbers.splice(${i},1);drawNumbers()">${t('delete')}</button>` : ''}</div>`).join('')
+    + (numbers.length < 3 ? `<button type="button" class="alt" onclick="addNumber()">${t('number_add')}</button>` : '');
+}
+function drawNumbers() { $('numbers').innerHTML = numbersBox(); }
+function addNumber() { numbers.push({ phone: '', label: '', call: true, wa: true }); drawNumbers(); document.querySelector('#numbers .number-box:last-of-type input').focus(); }
+// الخط الأرضي غالباً بلا واتساب: نطفئه وحده، ويستطيع صاحب المحل تشغيله
+function landline(i) {
+  const typed = digits(numbers[i].phone);
+  if (!typed || !validPhone(typed) || !intl(typed).startsWith(REGION.countryCode) || intl(typed).startsWith(REGION.countryCode + REGION.mobileStart)) return;
+  numbers[i].wa = $('numwa' + i).checked = false; numbers[i].call = $('numcall' + i).checked = true;
+}
 function linksPage() {
   const s = shop.shops, box = (id, label, hint, value) => `<label>${t(label)}<input id="${id}" dir="ltr" maxlength="300" autocapitalize="off" placeholder="${hint}" value="${esc(value || '')}"></label>`;
-  return `<div class="panel form"><label>${t('contact_phone')}<input id="contactphone" type="tel" dir="ltr" maxlength="20" placeholder="${TEXT_VARS.phoneExample}" value="${esc(s.contact_phone ? localPhone(s.contact_phone) : '')}"></label><small>${t('contact_phone_hint')}</small></div>
+  return `<div class="panel form"><b>${t('contact_phone')}</b><small>${t('contact_phone_hint')}</small><div id="numbers" class="stack">${numbersBox()}</div></div>
     <div class="panel form"><small>${t('links_hint')}</small>${box('reviewurl', 'review_link', 'https://g.page/r/...', s.review_url)}<small>${t('review_hint')}</small>
     ${box('fburl', 'facebook_link', 'https://facebook.com/...', s.facebook)}${box('igurl', 'instagram_link', '@myshop', s.instagram)}</div>
     <button onclick="saveLinks(this)">${t('save')}</button>`;
@@ -143,9 +163,11 @@ function saveLinks(btn) {
   const clean = v => v.trim().replace(/^http:/, 'https:').replace(/^(?=(www\.|m\.)?(facebook|instagram|fb)\.)/, 'https://');
   const review = clean($('reviewurl').value), facebook = clean($('fburl').value), name = $('igurl').value.trim();
   const instagram = /^@?[\w.]+$/.test(name) && !/instagram\.com/.test(name) ? 'https://instagram.com/' + name.replace('@', '') : clean(name);
-  const typed = digits($('contactphone').value), phone = typed ? intl(typed) : '';
-  if (typed && !validPhone(typed)) return say(t('need_phone'));
-  saveExtra(btn, 'set_links', { new_review: review, new_facebook: facebook, new_instagram: instagram, new_contact: phone }, () => ({ review_url: review, facebook, instagram, contact_phone: phone }));
+  const list = numbers.filter(x => digits(x.phone));
+  if (list.some(x => !validPhone(digits(x.phone)))) return say(t('need_phone'));
+  if (list.some(x => !x.call && !x.wa)) return say(t('need_number_use'));
+  const contacts = list.map(x => ({ phone: intl(digits(x.phone)), label: x.label.trim(), call: x.call, wa: x.wa }));
+  saveExtra(btn, 'set_links', { new_review: review, new_facebook: facebook, new_instagram: instagram, new_contacts: contacts }, () => ({ review_url: review, facebook, instagram, contacts }));
 }
 
 /* ===== نقاط الزبائن: على المدفوع وعلى دعوة زبون جديد. الرصيد في قاعدة البيانات، والهدية خصم على الطلب ===== */
@@ -462,7 +484,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, perms, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, last_order_number, review_url, facebook, instagram, contact_phone, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, perms, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, last_order_number, review_url, facebook, instagram, contacts, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) {
     if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
@@ -770,7 +792,7 @@ const starterHidden = () => { try { return localStorage.getItem('starter') === '
 function hideStarter() { try { localStorage.setItem('starter', 'done'); } catch (e) { /* اختياري */ } $('starter').hidden = true; }
 function drawStarter() {
   const mine = shop && shop.role === 'owner' && !shop.expired && catalog?.sections;
-  const steps = !mine ? [] : [['step_prices', !samplePrices, "view('prices')"], ['step_order', +shop.shops.last_order_number > 0, "$('cname').focus()"], ['step_contact', !!shop.shops.contact_phone, "openSettings('links')"], ['step_push', pushOn, "view('notes')"]];
+  const steps = !mine ? [] : [['step_prices', !samplePrices, "view('prices')"], ['step_order', +shop.shops.last_order_number > 0, "$('cname').focus()"], ['step_contact', shop.shops.contacts?.length > 0, "openSettings('links')"], ['step_push', pushOn, "view('notes')"]];
   const on = steps.some(([, done]) => !done) && !starterHidden();
   $('starter').hidden = !on;
   $('starter').innerHTML = !on ? '' : `<div class="panel starter"><div class="sum"><b>🚀 ${t('starter_title')}</b><button type="button" class="link" onclick="hideStarter()">${t('starter_hide')}</button></div>${steps.map(([key, done, go]) =>
@@ -1926,7 +1948,7 @@ const originalText = kind => STRINGS.ar[kind === 'ready' ? 'ready_message' : kin
 let settingsPage = null; // null: قائمة الأزرار
 const group = key => `<h3 class="group">${t(key)}</h3>`;
 const menuButton = (icon, title, note, action) => `<button type="button" class="menu" onclick="${action}"><i aria-hidden="true">${icon}</i><span>${title}${note ? `<small>${note}</small>` : ''}</span></button>`;
-function openSettings(page) { if (currentView !== 'settings') view('settings'); settingsPage = page; say(''); settings(); scrollTo(0, 0); if (page === 'invite' || page === 'sub') loadReferral(); }
+function openSettings(page) { if (currentView !== 'settings') view('settings'); settingsPage = page; numbers = null; say(''); settings(); scrollTo(0, 0); if (page === 'invite' || page === 'sub') loadReferral(); }
 function settings() {
   const s = shop.shops, owner = can('shopSettings');
   if (!owner && settingsPage !== 'password' && settingsPage !== 'mylog') settingsPage = null;

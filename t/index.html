@@ -35,7 +35,7 @@ button{font:700 17px Cairo,system-ui,sans-serif;background:var(--mint);color:#ff
 #points{border-top:2px dashed var(--line);padding-top:16px;display:grid;gap:10px}#points .have{font-size:20px;text-align:center}#points ul{border:0;padding:0}#points .won{color:var(--mint);font-weight:700}#points .say{font-size:15px}.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--mint);border-radius:9px}
 #follow{display:flex;flex-wrap:wrap;gap:10px}#follow a{flex:1 1 130px;background:#e3f4fb;color:var(--deep);border-radius:12px;padding:11px;text-align:center;font-weight:700;text-decoration:none;font-size:15px}
 #review{background:#f0b440;color:#0f2f38;border-radius:12px;padding:12px;text-align:center;font-weight:700;text-decoration:none}
-#contact{display:flex;gap:10px}#contact a{flex:1;border-radius:12px;padding:11px;text-align:center;font-weight:700;text-decoration:none;background:#e3f4fb;color:var(--deep)}#contact a+a{background:#dcfce7;color:#14532d}
+#contact{display:grid;gap:10px}.num{display:flex;flex-wrap:wrap;gap:10px}.num b{flex:1 1 100%;font-size:15px}.num a{flex:1;border-radius:12px;padding:11px;text-align:center;font-weight:700;text-decoration:none;background:#e3f4fb;color:var(--deep)}.num a.wa{background:#dcfce7;color:#14532d}
 footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-weight:700}
 </style>
 </head>
@@ -47,7 +47,7 @@ footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-w
   <dl id="facts" hidden></dl>
   <ul id="items" hidden></ul>
   <section id="points" hidden></section>
-  <div id="contact" hidden><a id="tel">📞 اتصال</a><a id="wa" target="_blank" rel="noopener">💬 واتساب</a></div>
+  <div id="contact" hidden></div>
   <a id="review" target="_blank" rel="noopener" hidden>⭐ قيّمنا على جوجل</a>
   <div id="follow" hidden><a id="fb" target="_blank" rel="noopener" hidden>تابعنا على فيسبوك</a><a id="ig" target="_blank" rel="noopener" hidden>تابعنا على إنستغرام</a></div>
   <button id="again" type="button" hidden>إعادة المحاولة</button>
@@ -95,7 +95,7 @@ function draw(o) {
   for (const [id, link] of [['fb', o.facebook], ['ig', o.instagram]]) { $(id).hidden = !/^https:\/\//.test(link || ''); if (link) $(id).href = link; }
   $('follow').hidden = $('fb').hidden && $('ig').hidden;
   $('review').hidden = !/^https:\/\//.test(o.review || ''); if (o.review) $('review').href = o.review;
-  $('contact').hidden = !/^\d{9,15}$/.test(o.phone || ''); $('tel').href = 'tel:+' + o.phone; $('wa').href = 'https://wa.me/' + o.phone + '?text=' + encodeURIComponent('مرحباً، بخصوص طلبي رقم ' + o.number);
+  drawContacts(o.contacts, 'مرحباً، بخصوص طلبي رقم ' + o.number);
   document.title = title + ' · ' + o.shop;
 }
 const points = n => n === 1 ? 'نقطة' : n === 2 ? 'نقطتان' : n + (n >= 3 && n <= 10 ? ' نقاط' : ' نقطة');
@@ -110,6 +110,20 @@ function drawPoints(p) {
   $('points').replaceChildren(make('b', `🎟️ نقاطك: ${p.balance}`, 'have'), bar, list,
     make('p', rewards.some(x => x.points <= p.balance) ? 'لك هدية. اطلبها من المحل في طلبك القادم.' : `عن كل دينار تدفعه: ${points(+p.rate)}.`, 'say'));
   if (p.referral > 0) $('points').append(make('p', `ادعُ صديقاً: إذا ذكر رقمك في أول طلب له، لك ${points(p.referral)} وله مثلها.`, 'say'));
+}
+// أرقام المحل: لكل رقم أزرار ما اختاره المحل
+function drawContacts(list, text) {
+  const box = $('contact'), rows = (Array.isArray(list) ? list : []).filter(x => /^\d{9,15}$/.test(x.phone) && (x.call || x.wa)).slice(0, 3);
+  box.hidden = !rows.length;
+  box.replaceChildren(...rows.map(x => {
+    const row = document.createElement('div'); row.className = 'num';
+    const local = x.phone.startsWith('962') ? '0' + x.phone.slice(3) : '+' + x.phone;
+    if (x.label || rows.length > 1) { const b = document.createElement('b'), n = document.createElement('bdi'); b.append(x.label ? x.label + ' ' : '', n); n.dir = 'ltr'; n.textContent = local; row.append(b); }
+    const link = (label, href, cls) => { const a = document.createElement('a'); a.textContent = label; a.href = href; if (cls) { a.className = cls; a.target = '_blank'; a.rel = 'noopener'; } row.append(a); };
+    if (x.call) link('📞 اتصال', 'tel:+' + x.phone);
+    if (x.wa) link('💬 واتساب', 'https://wa.me/' + x.phone + (text ? '?text=' + encodeURIComponent(text) : ''), 'wa');
+    return row;
+  }));
 }
 async function load() {
   if (!code) return problem('الرابط غير مكتمل', 'افتحه من رسالة المحل مرة أخرى.');
