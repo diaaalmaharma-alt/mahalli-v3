@@ -1,4 +1,4 @@
-const APP_VERSION = '63';
+const APP_VERSION = '64';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;

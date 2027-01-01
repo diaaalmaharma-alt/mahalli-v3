@@ -12,17 +12,17 @@
   "theme_color": "#0e7490",
   "icons": [
     {
-      "src": "icons/foam-192.png",
+      "src": "icons/m-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "icons/foam-512.png",
+      "src": "icons/m-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "icons/foam-maskable-512.png",
+      "src": "icons/m-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

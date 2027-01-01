@@ -5,7 +5,7 @@ self.addEventListener('push', event => {
   let note = {};
   try { note = event.data.json(); } catch (e) { /* رسالة فارغة: نعرض الاسم فقط */ }
   event.waitUntil(self.registration.showNotification(note.title || 'محلّي برو', {
-    body: note.body || '', icon: 'icons/foam-192.png', badge: 'icons/foam-192.png', dir: 'rtl', lang: 'ar',
+    body: note.body || '', icon: 'icons/m-192.png', badge: 'icons/m-192.png', dir: 'rtl', lang: 'ar',
     tag: note.number ? 'order-' + note.number : undefined, data: { number: note.number || null }
   }));
 });
