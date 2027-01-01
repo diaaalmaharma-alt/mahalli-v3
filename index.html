@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="64">
-<meta name="theme-color" content="#0e7490">
+<meta name="app-version" content="65">
+<meta name="theme-color" content="#070e1a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="محلّي برو">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,11 +12,12 @@
 <link rel="apple-touch-icon" href="icons/m-apple-180.png">
 <title>محلّي برو</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-<link href="css/style.css?v=64" rel="stylesheet">
+<script>try{if(localStorage.getItem('theme')==='light'){document.documentElement.dataset.theme='light';document.querySelector('[name=theme-color]').content='#dff3fe'}}catch(e){}</script>
+<link href="css/style.css?v=65" rel="stylesheet">
 </head>
 <body>
 <div class="card">
-<header><button id="lang" type="button"></button><button id="logout" type="button" data-t="logout_short" hidden></button><img src="icons/m-192.png" alt="" width="56" height="56"><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p></header>
+<header><button id="lang" type="button"></button><button id="logout" type="button" data-t="logout_short" hidden></button><img src="icons/m-192.png" alt="" width="56" height="56"><div class="head-text"><h1><span class="name" data-t="app_title"></span> <span>Mahalli Pro</span></h1><p data-t="app_tagline"></p><h2 id="title"></h2></div><button id="navnotes" class="off" data-al="nav_notes" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/></svg><b id="badge" hidden></b></button></header>
 <section id="auth">
   <div id="loginview" class="stack">
     <h2 data-t="login"></h2>
@@ -68,15 +69,15 @@
   <button class="alt adm" data-t="admin_button" hidden></button>
 </section>
 <section id="home" hidden>
-  <div class="sum"><h2 id="title"></h2><span class="corner"><button id="navnotes" class="off" data-al="nav_notes" hidden><span aria-hidden="true">🔔</span><b id="badge" hidden></b></button><button id="navsettings" class="off" data-al="nav_settings" hidden><span aria-hidden="true">⚙️</span></button></span></div>
   <p id="banner" hidden></p>
   <div id="clockbar" hidden></div>
-  <div class="nav">
-    <button id="navnew"><i aria-hidden="true">➕</i><span data-t="nav_new"></span></button><button id="navorders" class="off"><i aria-hidden="true">🧾</i><span data-t="nav_orders"></span></button><button id="navmembers" class="off" hidden></button><button id="navprices" class="off" hidden><i aria-hidden="true">🏷️</i><span data-t="nav_prices"></span></button><button id="navfinance" class="off" hidden><i aria-hidden="true">💰</i><span data-t="nav_finance"></span></button><button id="navstaff" class="off" hidden><i aria-hidden="true">👥</i><span data-t="nav_staff"></span></button>
+  <div class="nav" role="navigation">
+    <button id="navdash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg><span data-t="nav_dash"></span></button><button id="navorders" class="off"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 17.5h3"/></svg><span data-t="nav_orders"></span></button><button id="navnew" class="off" data-al="nav_new"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="navfinance" class="off" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span data-t="nav_finance"></span></button><button id="navsettings" class="off" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></svg><span data-t="nav_settings"></span></button>
   </div>
-  <div id="newview">
+  <div id="dashview"><div id="starter" hidden></div><div id="dash" class="stack"></div></div>
+  <div id="newview" hidden>
     <div class="col-main">
-      <div id="starter" hidden></div>
+      <div class="win-head"><button type="button" class="back" data-al="back" onclick="leaveNew()"></button><h2 data-t="nav_new"></h2></div>
       <p id="draftnote" class="note" hidden></p>
       <div id="memberlink" hidden></div>
       <label id="platebox" hidden><span aria-hidden="true">🚗</span><input id="cplate" inputmode="tel" dir="ltr" maxlength="15" autocomplete="off" data-ph="plate" data-al="plate"></label>
@@ -129,7 +130,7 @@
 <button id="update" type="button" data-t="update_ready" hidden></button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/strings.js?v=64"></script>
-<script src="js/app.js?v=64"></script>
+<script src="js/strings.js?v=65"></script>
+<script src="js/app.js?v=65"></script>
 </body>
 </html>

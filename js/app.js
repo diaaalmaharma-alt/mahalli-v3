@@ -1,4 +1,4 @@
-const APP_VERSION = '64';
+const APP_VERSION = '65';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -32,7 +32,7 @@ const BLOCKED_WHEN_EXPIRED = ['createOrder', 'editPrices', 'inviteStaff', 'recor
 const STAFF_PERMS = { prices: ['editPrices'], finance: ['viewFinance', 'recordMoney'], cancel: ['cancelOrder'] };
 const allowed = action => ROLE_PERMISSIONS[shop.role].includes(action) || (shop.perms || []).some(p => STAFF_PERMS[p]?.includes(action));
 const can = action => !!shop && allowed(action) && !(shop.expired && BLOCKED_WHEN_EXPIRED.includes(action));
-const VIEWS = { new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'ownSettings', notes: 'readNotes', members: 'useMembers' };
+const VIEWS = { dash: 'viewOrders', new: 'createOrder', orders: 'viewOrders', prices: 'editPrices', finance: 'viewFinance', staff: 'manageStaff', settings: 'ownSettings', notes: 'readNotes', members: 'useMembers' };
 
 /* ===== الاشتراك: سعر واحد بكل المزايا. مدة الاشتراك في قاعدة البيانات ===== */
 const MONTH_PRICE = 5; // دينار
@@ -384,7 +384,7 @@ function reportBug(error, place = '') {
 const ourFile = text => String(text || '').match(/js\/(?:app|strings)\.js[^:\s)]*:\d+(?::\d+)?/)?.[0].replace(/\?[^:]*/, '') || ''; // أخطاء إضافات المتصفح لا تهمنا
 addEventListener('error', e => { const place = ourFile(`${e.filename}:${e.lineno}:${e.colno}`); if (place) reportBug(e.error || e.message, place); });
 addEventListener('unhandledrejection', e => { const place = ourFile(e.reason?.stack); if (place) reportBug(e.reason, place); });
-const show = id => ($('logout').hidden = id === 'auth' || id === 'recover', document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
+const show = id => (document.body.dataset.at = id, $('logout').hidden = id === 'auth' || id === 'recover', document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
 const round = v => Math.round(v * 100) / 100;
 const money = v => v.toFixed(REGION.decimals) + ' ' + currency();
 const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -508,6 +508,8 @@ async function refresh() {
   $('title').textContent = shop.shops.name;
   show('home');
   applyPermissions();
+  // محل لم يختر أقسامه بعد يبدأ من سؤال الأقسام
+  view(samplePrices && can('editPrices') && !catalog.sections ? 'new' : currentView === 'new' && !can('createOrder') ? 'dash' : currentView);
   restoreDraft();
   cleanPhotos();
   loadNotes(); checkPush(); loadClock(); loadMembers(); claimReferral();
@@ -516,13 +518,13 @@ async function refresh() {
 }
 
 function applyPermissions() {
-  for (const [name, action] of Object.entries(VIEWS)) $('nav' + name).hidden = !can(action);
+  for (const [name, action] of Object.entries(VIEWS)) if ($('nav' + name)) $('nav' + name).hidden = !can(action);
   $('newcode').hidden = !can('inviteStaff');
   // عدد الأيام في الإشعارات والإعدادات. هنا فقط عند التوقف، ليعرف المستخدم لماذا لا يضيف طلباً
   $('banner').hidden = !shop.expired;
   $('banner').innerHTML = t(shop.shops.plan === 'trial' ? 'banner_trial_over' : 'banner_expired')
     + (shop.role === 'owner' ? `<br><button onclick="openSettings('sub')">${t('subscribe')}</button>` : '');
-  if (!can('createOrder')) view('orders');
+  if (!can('createOrder') && currentView === 'new') view('dash');
 }
 
 async function run(btn, action) {
@@ -535,15 +537,19 @@ async function run(btn, action) {
   btn.disabled = false;
 }
 
-let currentView = 'new';
+let currentView = 'dash', beforeNew = 'dash';
+const leaveNew = () => view(can(VIEWS[beforeNew]) ? beforeNew : 'dash');
 function view(name) {
-  currentView = name;
+  if (name === 'new' && currentView !== 'new') beforeNew = ['dash', 'orders', 'members'].includes(currentView) ? currentView : 'dash';
+  if (name !== currentView) scrollTo(0, 0);
+  currentView = document.body.dataset.view = name;
   say('');
   for (const v of Object.keys(VIEWS)) {
     $(v + 'view').hidden = v !== name;
-    $('nav' + v).className = v === name ? '' : 'off';
+    if ($('nav' + v)) $('nav' + v).className = v === (name === 'prices' || name === 'staff' ? 'settings' : name) ? '' : 'off';
   }
   if (name === 'new' && !dueChanged) resetDue();
+  if (name === 'dash') loadDash();
   if (name === 'orders') load();
   if (name === 'finance') { finWindow = finForm = paying = null; finance(); }
   if (name === 'staff') { $('codebox').hidden = true; closeLog(); staffList(); }
@@ -792,7 +798,7 @@ const starterHidden = () => { try { return localStorage.getItem('starter') === '
 function hideStarter() { try { localStorage.setItem('starter', 'done'); } catch (e) { /* اختياري */ } $('starter').hidden = true; }
 function drawStarter() {
   const mine = shop && shop.role === 'owner' && !shop.expired && catalog?.sections;
-  const steps = !mine ? [] : [['step_prices', !samplePrices, "view('prices')"], ['step_order', +shop.shops.last_order_number > 0, "$('cname').focus()"], ['step_contact', shop.shops.contacts?.length > 0, "openSettings('links')"], ['step_push', pushOn, "view('notes')"]];
+  const steps = !mine ? [] : [['step_prices', !samplePrices, "view('prices')"], ['step_order', +shop.shops.last_order_number > 0, "view('new')"], ['step_contact', shop.shops.contacts?.length > 0, "openSettings('links')"], ['step_push', pushOn, "view('notes')"]];
   const on = steps.some(([, done]) => !done) && !starterHidden();
   $('starter').hidden = !on;
   $('starter').innerHTML = !on ? '' : `<div class="panel starter"><div class="sum"><b>🚀 ${t('starter_title')}</b><button type="button" class="link" onclick="hideStarter()">${t('starter_hide')}</button></div>${steps.map(([key, done, go]) =>
@@ -1032,7 +1038,7 @@ function restoreDraft() {
   if (same) ({ cat, service, sewTab, qty, carpets, jobs, newSizes, makeForm } = d);
   ({ orderKey, fromRequest, payMode } = d); newTags = new Set(d.tags);
   for (const id of DRAFT_FIELDS) $(id).value = d.fields[id] || '';
-  drawTags(); $('visittime').value = d.fields.visittime || ''; $('method').value = d.method; sizeSig = ''; draw();
+  view('new'); drawTags(); $('visittime').value = d.fields.visittime || ''; $('method').value = d.method; sizeSig = ''; draw();
   if (d.due && d.due >= day()) { dueChanged = true; setDue(d.due); }
   $('draftnote').hidden = false;
   $('draftnote').innerHTML = `${t(same ? 'draft_back' : 'draft_back_prices')}${d.photos ? ' ' + t('draft_photos') : ''} <button type="button" class="link" onclick="discardDraft()">${t('draft_clear')}</button>`;
@@ -1746,6 +1752,7 @@ function drawFinance() {
     ? periodTabs() + collectedPanel()
       + (!can('recordMoney') ? '' : `<button onclick="openWindow('expenses');openForm('expense')">${t('new_expense')}</button>`)
       + `<div class="tiles">${tile('box', '💵', money(cashLeft()))}${tile('debts', '⏳', money(debtsTotal()))}${tile('expenses', '🧾', money(expensesTotal()))}${tile('revenue', '📈', money(revenueTotal()))}</div>`
+      + sectionsDonut()
       + `<div class="stats"><span>${t('fin_today_orders')}: <b>${fin.today_orders}</b></span><span class="${fin.late ? 'bad' : ''}">${t('fin_late')}: <b>${fin.late}</b></span></div>`
       + menuButton('📊', t('win_report'), t('report_note'), "openWindow('report')")
       + (period === 'today' ? `<a class="wa" target="_blank" rel="noopener" href="${esc('https://wa.me/?text=' + encodeURIComponent(dayText()))}">${t('day_send')}</a>` : '')
@@ -1974,6 +1981,8 @@ function settings() {
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
     : `<h2>${t('nav_settings')}</h2>` + (owner ? group('group_shop')
       + menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
+      + menuButton('🏷️', t('nav_prices'), t('menu_prices'), "view('prices')")
+      + menuButton('👥', t('nav_staff'), t('menu_staff'), "view('staff')")
       + menuButton('🧺', t('sections_title'), sectionsOf(catalog).map(catName).join(LANG === 'ar' ? '، ' : ', '), "picks=null;openSettings('sections')")
       + menuButton('⚡', t('fees_title'), t('fees_note'), "openSettings('fees')")
       + menuButton('🕘', t('attend_title'), t(s.attendance ? 'attend_on' : 'attend_off'), "openSettings('attend')")
@@ -1986,8 +1995,12 @@ function settings() {
       + group('group_account')
       + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')")
       + menuButton('🎁', t('ref_title'), t('ref_note_menu'), "openSettings('invite')")
-      + menuButton('💬', t('help_title'), t('help_note'), "openSettings('help')") : s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : '')
-      + menuButton('🔑', t('change_password'), '', "openSettings('password')");
+      + menuButton('💬', t('help_title'), t('help_note'), "openSettings('help')") : (can('editPrices') ? menuButton('🏷️', t('nav_prices'), t('menu_prices'), "view('prices')") : '') + (s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : ''))
+      + menuButton('🔑', t('change_password'), '', "openSettings('password')")
+      + group('group_app')
+      + menuButton(isLight() ? '🌙' : '☀️', t(isLight() ? 'theme_navy' : 'theme_light'), t(isLight() ? 'theme_navy_note' : 'theme_light_note'), 'toggleTheme()')
+      + menuButton('🌐', LANG === 'ar' ? 'English' : 'العربية', t('lang_note'), "$('lang').click()")
+      + menuButton('🚪', t('logout_short'), '', "$('logout').click()");
   if (settingsPage === 'receipt' || settingsPage === 'ready') previewMessage(settingsPage);
   if (settingsPage === 'mylog') openLog('mylog');
 }
@@ -2456,6 +2469,63 @@ async function deleteLog(id) {
   logForm = null; loadLog();
 }
 
+/* ===== الرئيسية: ملخص اليوم وآخر الطلبات. المبالغ لمن يملك صلاحية المالية فقط ===== */
+const ICONS = { wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 15h2"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', check: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/>', alert: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 16.8v.2"/>', truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', tag: '<path d="M3.5 12.5 12 4h7.5v7.5L11 20z"/><circle cx="15.5" cy="8.5" r="1.2"/>', people: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.200 6 5.500M16 5.700a3.200 3.200 0 0 1 0 5.600M17.500 14.300c2.200.7 3.500 2.600 3.500 5.200"/>', inbox: '<path d="M4 13 6.500 5h11L20 13v6H4z"/><path d="M4 13h4.500l1.500 2.500h4l1.500-2.500H20"/>' };
+const icon = name => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+let dash = null, dashLatest = 0;
+async function loadDash() {
+  const mine = ++dashLatest, orders = columns => db.from('orders').select(columns).eq('shop_id', shop.shop_id);
+  drawDash(); loadRequests();
+  try {
+    const [active, recent, money] = await Promise.all([
+      orders('id, status, due_date, tags').in('status', ['received', 'ready']).order('id', { ascending: false }).limit(1000),
+      orders('id, number, customer_name, plate, items, total, paid, status').neq('status', 'cancelled').order('id', { ascending: false }).limit(4),
+      can('viewFinance') ? db.rpc('finance', { period: 'today' }) : null]);
+    if (mine !== dashLatest) return;
+    const error = active.error || recent.error || money?.error;
+    if (error) return fail('fail_orders', error);
+    dash = { active: active.data || [], recent: recent.data || [], money: money?.data || null };
+    if (currentView === 'dash') drawDash();
+  } catch (e) { say(t('offline')); }
+}
+function goOrders(which, visits = false) { $('search').value = ''; filter = which; onlyVisits = visits; view('orders'); }
+function goFinance(name) { period = 'today'; view('finance'); if (name) finWindow = name; }
+function drawDash() {
+  const d = dash, n = value => d ? value() : '…', count = test => d.active.filter(test).length;
+  const tile = (color, name, label, value, note, go) => `<button type="button" class="dash-tile" onclick="${go}"><span>${label}<i class="dot ${color}">${icon(name)}</i></span><b>${value}</b><small>${note}</small></button>`;
+  const late = d ? count(o => o.status === 'received' && o.due_date && o.due_date < day()) : 0, rich = can('viewFinance');
+  const debts = () => sum((d.money?.debts || []).map(x => x.rest));
+  $('dash').innerHTML = `<div class="dash-head"><h2>${t('dash_title')}</h2><small>${new Date().toLocaleDateString(LANG === 'ar' ? 'ar-JO-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</small></div>
+    <div class="dash-tiles">${rich ? tile('blue', 'wallet', t('collected_today'), n(() => money(round(+(d.money?.cash_in || 0) + +(d.money?.cliq_in || 0)))), t('dash_cash_cliq'), 'goFinance()') : ''}
+      ${tile('amber', 'clock', t('status_received'), n(() => count(o => o.status === 'received')), late ? `<span class="bad">${t('dash_late', { n: late })}</span>` : t('dash_now'), "goOrders('active')")}
+      ${tile('green', 'check', t('status_ready'), n(() => count(o => o.status === 'ready')), t('dash_waiting'), "goOrders('ready')")}
+      ${rich ? tile('rose', 'alert', t('win_debts'), n(() => money(debts())), t('dash_debts'), "goFinance('debts')")
+        : tile('rose', 'alert', t('fin_late'), n(() => late), t('dash_past_due'), "goOrders('active')") + tile('blue', 'truck', t('dash_visits'), n(() => count(o => (o.tags || []).includes('delivery') && o.due_date === day())), t('due_today'), "goOrders('active', true)")}</div>
+    ${requests.length ? `<button type="button" class="dash-req" onclick="goOrders('active')">📥 ${t('requests_title', { n: requests.length })}</button>` : ''}
+    <div class="quick-acts"><button type="button" class="quick-act" onclick="goOrders('active');$('search').focus()">${icon('search')}${t('dash_search')}</button>${can('editPrices') ? `<button type="button" class="quick-act" onclick="view('prices')">${icon('tag')}${t('nav_prices')}</button>` : ''}${can('manageStaff') ? `<button type="button" class="quick-act" onclick="view('staff')">${icon('people')}${t('nav_staff')}</button>` : ''}</div>
+    <div class="dash-head"><h2>${t('dash_recent')}</h2><button type="button" class="link" onclick="goOrders('active')">${t('dash_all')}</button></div>
+    ${!d ? `<p class="hint">${t('loading')}</p>` : d.recent.map(o => { const rest = round(o.total - o.paid); return `<button type="button" class="recent" onclick="openOrder(${o.number})"><span class="sum"><b>#${o.number} ${whoIs(o)}</b><em class="tag state-${o.status}">${t('status_' + o.status)}</em></span>
+      <span class="sum"><small>${esc(o.items.map(x => lineName(x) + (+x.qty === 1 ? '' : ' ×' + x.qty)).join(LANG === 'ar' ? '، ' : ', '))}</small><b>${rest > 0 ? t('dash_rest', { amount: money(rest) }) : t('dash_paid')}</b></span></button>`; }).join('') || `<p class="hint">${t('no_orders')}</p>`}`;
+}
+/* شكل التطبيق: كحلي أو فاتح. محفوظ على هذا الجهاز */
+const isLight = () => document.documentElement.dataset.theme === 'light';
+function toggleTheme() {
+  const light = !isLight();
+  if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  document.querySelector('[name=theme-color]').content = light ? '#dff3fe' : '#070e1a';
+  try { localStorage.setItem('theme', light ? 'light' : 'navy'); } catch (e) { /* لهذه الجلسة فقط */ }
+  settings();
+}
+/* الدخل حسب القسم: حلقة مع الأسماء والمبالغ بجانبها. لون كل قسم ثابت */
+const SECTION_COLORS = { 'ملابس': 1, 'سجاد': 2, 'كنب': 3, 'سيارات': 4, 'خياطة': 5, other: 6 };
+function sectionsDonut() {
+  const all = Object.keys(SECTION_COLORS).map(c => [c, +fin.revenue[c] || 0]).filter(([, v]) => v > 0), total = sum(all.map(([, v]) => v));
+  if (all.length < 2) return '';
+  const name = c => c === 'other' ? t('cat_other') : catName(c), gap = 1.6; let at = 0;
+  const arcs = all.map(([c, v]) => { const size = v / total * 100, arc = `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--c${SECTION_COLORS[c]})" stroke-width="5" stroke-dasharray="${Math.max(.6, size - gap)} 100" stroke-dashoffset="${-at}"><title>${name(c)}: ${money(v)}</title></circle>`; at += size; return arc; }).join('');
+  return `<div class="panel"><b>${t('donut_title')}</b><div class="donut"><svg viewBox="0 0 42 42" role="img" aria-label="${t('donut_title')}"><g transform="rotate(-90 21 21)">${arcs}</g></svg><ul>${all.map(([c, v]) => `<li><i style="background:var(--c${SECTION_COLORS[c]})"></i><span>${name(c)}</span><b>${money(v)}</b></li>`).join('')}</ul></div></div>`;
+}
+
 /* ===== إدارة المحلات: قائمة أزرار، وكل زر يفتح صفحته ===== */
 let shopList = [], adminPage = null, adminShop = null, adminForm = null, adminFilter = 'all', adminSearch = '', income = null, news = [], appErrors = [];
 let adminFrom = null;
@@ -2639,7 +2709,7 @@ let updateChecked = Date.now();
 const reloadApp = () => location.replace(appUrl + '?r=' + Date.now());
 // لا نعيد التحميل وحدنا إلا إذا لم يكن المستخدم في منتصف عمل
 const idle = () => !$('auth').hidden ? [...document.querySelectorAll('#auth input')].every(el => !el.value)
-  : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'cplate', 'note', 'disc', 'paid', 'address'].some(id => $(id).value);
+  : !$('home').hidden && currentView === 'dash' ? true : !$('home').hidden && currentView === 'new' && !bill().items.length && !newPhotos.length && $('sent').hidden && !['cname', 'cphone', 'cplate', 'note', 'disc', 'paid', 'address'].some(id => $(id).value);
 async function checkUpdate() {
   if (document.hidden || Date.now() - updateChecked < 60000) return;
   updateChecked = Date.now();
@@ -2655,7 +2725,7 @@ document.addEventListener('visibilitychange', checkUpdate);
 setInterval(checkUpdate, 5 * 60000);
 
 /* ===== التشغيل ===== */
-for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
+for (const name of Object.keys(VIEWS)) if ($('nav' + name)) $('nav' + name).onclick = () => view(name);
 document.querySelectorAll('.adm').forEach(b => b.onclick = () => { show('admin'); openAdmin(); });
 $('logout').onclick = () => { if (confirm(t('confirm_logout'))) run($('logout'), async () => { await dropPush(); const out = await db.auth.signOut(); if (!out.error) { clearPoints(); emptyForm(); hideReceipt(); } return out; }); };
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
