@@ -1,4 +1,4 @@
-:root{--v:"61"}
+:root{--v:"62"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:#0f172a}
 .card{width:100%;max-width:420px;background:#fff;border-radius:24px}
@@ -264,3 +264,4 @@ button.step-go{background:#fff;color:#0f172a;border:1px solid #99f6e4;text-align
 .sizes{background:#f0fdfa}.size-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.size-grid label{font-size:13px}.size-list{display:flex;flex-wrap:wrap;gap:6px}.size-list span{background:#fff;border:1px solid #99f6e4;border-radius:10px;padding:4px 10px;font-size:14px}
 .size-grid{align-items:end}#sizebox{scroll-margin-top:12px}
 .actions b.how{flex:1 1 100%;display:flex;align-items:center;gap:8px}.order .actions:has(.how),.entry .actions:has(.how){flex-wrap:wrap}input.amount{flex:1;min-width:0;width:100%;padding:9px}.details .pay:has(.amount){display:grid;grid-template-columns:1fr 1fr}.details .pay:has(.amount) button{grid-column:1/-1}
+.follow{display:grid;gap:8px}.follow-row{display:flex;gap:6px;align-items:stretch;border-top:1px solid #e2e8f0;padding-top:8px}.follow-row .who{flex:1;min-width:0;display:grid;text-align:start;background:none;color:inherit;padding:4px 0;box-shadow:none}.follow-row .who small{color:#64748b;font-weight:400;overflow-wrap:anywhere}.follow-row .quick{flex:0 0 46px;min-height:46px;display:grid;place-items:center;border-radius:12px;background:#dcfce7;text-decoration:none;font-size:19px}.follow-row .alt{flex:0 0 auto;padding-inline:12px}.entry code{font-size:13px;overflow-wrap:anywhere;text-align:left;background:#f1f5f9;border-radius:8px;padding:8px}

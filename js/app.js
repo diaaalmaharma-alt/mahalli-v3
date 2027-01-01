@@ -1,4 +1,4 @@
-const APP_VERSION = '61';
+const APP_VERSION = '62';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -347,7 +347,21 @@ function say(text) {
   if (text && text !== t('uploading') && text !== t('reading_place')) sayTimer = setTimeout(() => say(''), good ? 5000 : 10000);
 }
 $('msg').onclick = () => say('');
-const fail = (key, error) => say(t(key, { reason: errText(error) }));
+const fail = (key, error) => { if (!SERVER_ERRORS.some(([pattern]) => pattern.test(error.message))) reportBug(error, key); say(t(key, { reason: errText(error) })); };
+/* خلل غير متوقع: يصل نصه التقني لصاحب المشروع، دون أسماء الزبائن أو أرقامهم. انقطاع الإنترنت ليس خللاً */
+const reported = new Set();
+function reportBug(error, place = '') {
+  try {
+    const message = String(error?.message || error || '').replace(/[\u0600-\u06FF][\u0600-\u06FF\s]*/g, '… ').replace(/[0-9٠-٩][0-9٠-٩ +-]{3,}/g, '#').slice(0, 300);
+    if (!message.trim() || !shop || reported.size >= 10 || reported.has(message + place) || /fetch|network|load failed|abort|timed? ?out|ResizeObserver|^Script error/i.test(message)) return;
+    reported.add(message + place);
+    const device = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
+    db.rpc('report_error', { new_message: message, new_place: place, new_version: +APP_VERSION, new_device: device }).then(() => {}, () => {});
+  } catch (e) { /* التبليغ لا يسبب خللاً ثانياً */ }
+}
+const ourFile = text => String(text || '').match(/js\/(?:app|strings)\.js[^:\s)]*:\d+(?::\d+)?/)?.[0].replace(/\?[^:]*/, '') || ''; // أخطاء إضافات المتصفح لا تهمنا
+addEventListener('error', e => { const place = ourFile(`${e.filename}:${e.lineno}:${e.colno}`); if (place) reportBug(e.error || e.message, place); });
+addEventListener('unhandledrejection', e => { const place = ourFile(e.reason?.stack); if (place) reportBug(e.reason, place); });
 const show = id => ($('logout').hidden = id === 'auth' || id === 'recover', document.body.classList.toggle('wide', id === 'home' || id === 'admin'), ['auth','recover','newshop','pending','home','admin']).forEach(s => $(s).hidden = s !== id);
 const round = v => Math.round(v * 100) / 100;
 const money = v => v.toFixed(REGION.decimals) + ' ' + currency();
@@ -1929,11 +1943,12 @@ function settings() {
       <label>${t('owner_phone')}<input id="setphone" type="tel" dir="ltr" value="${esc(s.phone)}"></label></div>
       <button onclick="saveSettings(this)">${t('save')}</button>`,
     receipt: () => box('receipt'), ready: () => box('ready'), sub: subscribePage, attend: attendPage, fees: feesPage, invite: invitePage, link: linkPage, links: linksPage, points: pointsPage, sections: () => `<div class="panel setup">${sectionPicker(false)}</div>`, mylog: () => '<div id="mylog" class="stack"></div>',
+    help: () => `<div class="panel form"><b>${t('help_ask')}</b><small>${t('help_hint')}</small><a class="wa" target="_blank" rel="noopener" href="${esc(contactLink(() => t('help_message', { shop: s.name, version: APP_VERSION })))}">${t(contact.whatsapp ? 'help_whatsapp' : 'help_email')}</a></div><p class="hint">${t('help_reload')}</p><button class="alt" onclick="reloadApp()">${t('help_reload_button')}</button>`,
     password: () => `<div class="panel form"><label>${t('new_password')}<input id="mypass" type="password" dir="ltr" autocomplete="new-password"></label>
       <label>${t('repeat_password')}<input id="mypass2" type="password" dir="ltr" autocomplete="new-password"></label></div>
       <button onclick="savePassword(this)">${t('save')}</button>`
   };
-  const titles = { link: 'page_title', links: 'links_title', points: 'points_title', invite: 'ref_title', fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
+  const titles = { help: 'help_title', link: 'page_title', links: 'links_title', points: 'points_title', invite: 'ref_title', fees: 'fees_title', sections: 'sections_title', shop: 'shop_info', receipt: 'msg_receipt', ready: 'msg_ready', sub: 'subscription', password: 'change_password', attend: 'attend_title', mylog: 'my_log' };
   $('settingsview').innerHTML = settingsPage ? winHead(t(titles[settingsPage]), 'openSettings(null)') + pages[settingsPage]()
     : `<h2>${t('nav_settings')}</h2>` + (owner ? group('group_shop')
       + menuButton('🏪', t('shop_info'), t('shop_info_note'), "openSettings('shop')")
@@ -1948,7 +1963,8 @@ function settings() {
       + menuButton('✅', t('msg_ready'), t('msg_ready_note'), "openSettings('ready')")
       + group('group_account')
       + menuButton('💳', t('subscription'), daysText(), "openSettings('sub')")
-      + menuButton('🎁', t('ref_title'), t('ref_note_menu'), "openSettings('invite')") : s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : '')
+      + menuButton('🎁', t('ref_title'), t('ref_note_menu'), "openSettings('invite')")
+      + menuButton('💬', t('help_title'), t('help_note'), "openSettings('help')") : s.attendance ? menuButton('🕘', t('my_log'), '', "openSettings('mylog')") : '')
       + menuButton('🔑', t('change_password'), '', "openSettings('password')");
   if (settingsPage === 'receipt' || settingsPage === 'ready') previewMessage(settingsPage);
   if (settingsPage === 'mylog') openLog('mylog');
@@ -2027,7 +2043,9 @@ function drawNotes() {
   $('notesview').innerHTML = `<h2>${t('nav_notes')}</h2>`
     + (shop.role === 'owner' && shop.days <= 3000 ? `<div class="note-row${shop.days <= 3 ? ' warn' : ''}"><i aria-hidden="true">⏳</i><span>${daysText()}</span><button class="link" onclick="openSettings('sub')">${t(shop.shops.plan === 'trial' ? 'subscribe' : 'renew')}</button></div>` : '')
     + pushRow()
-    + (notes.rows.map(n => n.move
+    + (notes.rows.map(n => n.topic
+      ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="${n.about ? `openShopNote('${n.about}')` : `openSettings('sub')`}"><i aria-hidden="true">${{ new_shop: '🏪', shop_error: '🛠️' }[n.topic] || '💳'}</i><span><b>${t('note_' + n.topic, { shop: esc(n.title) })}</b>${n.topic === 'new_shop' ? esc(n.body) : n.topic === 'shop_error' ? t('note_open_details') : t('note_active_until', { date: esc(n.title) })}</span><small>${when(n.at)}</small></button>`
+      : n.move
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="view('staff');openLog('stafflog')"><i aria-hidden="true">${n.move === 'in' ? '🟢' : '⚪'}</i><span><b>${t(n.move === 'in' ? 'note_in' : 'note_out', { name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b></span><small>${when(n.at)}</small></button>`
       : n.request
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="$('search').value='';filter='active';view('orders')"><i aria-hidden="true">📥</i><span><b>${t('note_request', { name: esc(n.person) })}</b>${CATEGORIES[n.section] ? catName(n.section) : ''}</span><small>${when(n.at)}</small></button>`
@@ -2039,6 +2057,10 @@ function drawNotes() {
       ? `<button type="button" class="note-row${n.unread ? ' new' : ''}" onclick="openOrder(${n.number})"><i aria-hidden="true">🧾</i><span><b>${t('note_order', { id: n.number, name: esc(n.actor ? personName(n.actor) : t('unknown_person')) })}</b>${esc(customerName(n.customer))} · ${money(+n.total)}</span><small>${when(n.at)}</small></button>`
       : `<div class="note-row${n.unread ? ' new' : ''}"><i aria-hidden="true">📣</i><span><b>${esc(n.title)}</b>${esc(n.body)}</span><small>${when(n.at)}</small></div>`).join('')
       || `<p class="hint">${t(shop.role === 'owner' ? 'no_notes' : 'no_notes_staff')}</p>`);
+}
+async function openShopNote(sid) {
+  show('admin'); await openAdmin('shops');
+  if (shopList.some(x => x.shop_id === sid)) openAdmin('shop', sid);
 }
 function openOrder(number) { $('search').value = '#' + number; view('orders'); }
 /* ===== إشعارات الهاتف: تصل والتطبيق مغلق ===== */
@@ -2413,13 +2435,16 @@ async function deleteLog(id) {
 }
 
 /* ===== إدارة المحلات: قائمة أزرار، وكل زر يفتح صفحته ===== */
-let shopList = [], adminPage = null, adminShop = null, adminForm = null, adminFilter = 'all', adminSearch = '', income = null, news = [];
-const ADMIN_TITLES = { shops: 'admin_shops', income: 'income_title', news: 'news_title', contact: 'contact_title' };
+let shopList = [], adminPage = null, adminShop = null, adminForm = null, adminFilter = 'all', adminSearch = '', income = null, news = [], appErrors = [];
+let adminFrom = null;
+const typedNotes = {}; // ملاحظة لم تُحفظ بعد
+const ADMIN_TITLES = { shops: 'admin_shops', income: 'income_title', news: 'news_title', contact: 'contact_title', errors: 'errors_title' };
 async function openAdmin(page = null, sid = null) {
+  if (page === 'shop' && adminPage !== 'shop') adminFrom = adminPage === 'shops' ? 'shops' : null; // زر الرجوع يعيده إلى حيث كان
   adminPage = page; adminShop = sid; adminForm = null; say(''); scrollTo(0, 0);
   if (page !== 'shop') $('adminbody').textContent = t('loading');
   try {
-    const jobs = { null: [loadShops, loadIncome], shops: [loadShops], income: [loadIncome], news: [loadNews], contact: [loadContact] }[page] || [];
+    const jobs = { null: [loadShops, loadIncome], shops: [loadShops], income: [loadIncome], news: [loadNews], contact: [loadContact], errors: [loadErrors] }[page] || [];
     await Promise.all(jobs.map(job => job()));
   } catch (e) { $('adminbody').textContent = ''; return fail('fail_shops', e); }
   if (adminPage === page) drawAdmin();
@@ -2428,7 +2453,8 @@ const ask = async (fn, args) => { const { data, error } = await db.rpc(fn, args)
 async function loadShops() { shopList = await ask('admin_list'); }
 async function loadIncome() { income = await ask('admin_income'); }
 async function loadNews() { news = await ask('admin_news'); }
-$('back').onclick = () => { if (adminPage === 'shop') openAdmin('shops'); else if (adminPage) openAdmin(); else { say(''); refresh(); } };
+async function loadErrors() { appErrors = await ask('admin_errors'); }
+$('back').onclick = () => { if (adminPage === 'shop') openAdmin(adminFrom); else if (adminPage) openAdmin(); else { say(''); refresh(); } };
 const daysLeft = x => x.active_until ? Math.round((Date.parse(x.active_until) - Date.parse(shopToday())) / 86400000) : null;
 const shopKind = x => daysLeft(x) === null || daysLeft(x) < 0 ? 'ended' : x.plan === 'trial' ? 'trials' : 'paid';
 function shopStatus(x) {
@@ -2440,16 +2466,50 @@ function shopStatus(x) {
 function drawAdmin() {
   const x = shopList.find(s => s.shop_id === adminShop);
   $('admintitle').textContent = adminPage === 'shop' ? x.name : t(ADMIN_TITLES[adminPage] || 'admin_button');
-  $('adminbody').innerHTML = { null: adminMenu, shops: adminShops, shop: () => adminShopPage(x), income: incomePage, news: newsPage, contact: contactPage }[adminPage]();
+  $('adminbody').innerHTML = { null: adminMenu, shops: adminShops, shop: () => adminShopPage(x), income: incomePage, news: newsPage, contact: contactPage, errors: errorsPage }[adminPage]();
   if (adminPage === 'shops') drawShopRows();
 }
+/* من يحتاج متابعة اليوم: سبب واحد لكل محل، الأهم أولاً. يختفي ثلاثة أيام بعد التواصل معه */
+const daysSince = d => Math.round((Date.parse(shopToday()) - Date.parse(d)) / 86400000);
+function followReason(x) {
+  const left = daysLeft(x);
+  if (x.mine || left === null || (x.contacted_on && daysSince(x.contacted_on) < 3)) return null;
+  const quiet = x.last_order ? daysSince(x.last_order) : 0, age = daysSince(x.created);
+  if (+x.errors) return ['error', {}];
+  if (left < 0) return left >= -30 ? ['over', { date: dmy(x.active_until) }] : null;
+  if (left <= 3) return ['soon', { date: dmy(x.active_until) }];
+  if (!+x.order_count) return age < 1 ? ['new', {}] : ['empty', { date: dmy(x.created) }];
+  return quiet >= 4 ? ['quiet', { date: dmy(x.last_order) }] : null;
+}
+function followList() {
+  const order = ['error', 'over', 'soon', 'new', 'empty', 'quiet'], rows = shopList.map(x => [x, followReason(x)]).filter(([, why]) => why).sort((a, b) => order.indexOf(a[1][0]) - order.indexOf(b[1][0]));
+  return `<div class="panel follow"><b>📌 ${t('follow_title')}${rows.length ? ` (${rows.length})` : ''}</b>${rows.map(([x, [why, vars]]) => {
+    const text = inArabic(() => t({ over: 'admin_msg_over', soon: 'admin_msg_soon' }[why] || 'follow_msg_' + why, { name: x.owner_name, shop: x.name, date: dmy(x.active_until) }));
+    return `<div class="follow-row"><button type="button" class="who" onclick="openAdmin('shop','${x.shop_id}')"><b>${esc(x.name)}</b><small>${t('follow_' + why, vars)}</small></button>${x.phone ? `<a class="quick" target="_blank" rel="noopener" aria-label="${t('whatsapp')}" href="${esc(wa(x.phone, text))}" onclick="setTimeout(()=>contacted('${x.shop_id}'),500)">💬</a>` : ''}<button type="button" class="alt" onclick="contacted('${x.shop_id}')">${t('follow_done')}</button></div>`;
+  }).join('') || `<small>${t('follow_none')}</small>`}</div>`;
+}
+async function contacted(sid) {
+  try { await ask('admin_contacted', { sid }); shopList.find(x => x.shop_id === sid).contacted_on = shopToday(); if (adminPage === null) drawAdmin(); }
+  catch (e) { fail('fail_save_change', e); }
+}
+function saveShopNote(btn) {
+  const x = shopList.find(s => s.shop_id === adminShop);
+  adminAct(btn, async () => { await ask('admin_save_note', { sid: adminShop, new_note: $('shopnote').value }); delete typedNotes[x.shop_id]; return t('note_saved'); }, reloadShop);
+}
+function errorsPage() {
+  return `<p class="hint">${t('errors_hint')}</p>` + (appErrors.map(e => `<div class="entry"><div class="sum"><b>${esc(e.shop)}</b><small>${new Date(e.last_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: REGION.timeZone })}</small></div>
+      <code dir="ltr">${esc(e.message)}</code><small dir="ltr">${esc([e.place, 'v' + e.version, e.device].filter(Boolean).join(' · '))}</small>
+      <div class="sum"><small>${t('errors_hits', { n: e.hits })}</small><button class="link" onclick="clearError(${e.id},this)">${t('errors_clear')}</button></div></div>`).join('') || `<p class="hint">${t('errors_none')}</p>`);
+}
+function clearError(id, btn) { adminAct(btn, async () => { await ask('admin_clear_error', { row_id: id }); return ''; }, () => openAdmin('errors')); }
 function adminMenu() {
   const count = kind => shopList.filter(x => shopKind(x) === kind).length;
-  return `<div class="counts">${['paid', 'trials', 'ended'].map(k => `<button type="button" class="${k}" onclick="adminFilter='${k}';openAdmin('shops')"><b>${count(k)}</b>${t('admin_' + k)}</button>`).join('')}</div>`
+  return `<div class="counts">${['paid', 'trials', 'ended'].map(k => `<button type="button" class="${k}" onclick="adminFilter='${k}';openAdmin('shops')"><b>${count(k)}</b>${t('admin_' + k)}</button>`).join('')}</div>` + followList()
     + menuButton('🏪', t('admin_shops'), t('admin_shops_note', { count: shopList.length }), "adminFilter='all';openAdmin('shops')")
     + menuButton('💰', t('income_title'), t('income_month') + ': ' + money(+income.month), "openAdmin('income')")
     + menuButton('📣', t('news_title'), t('news_note'), "openAdmin('news')")
-    + menuButton('📱', t('contact_title'), t('contact_note'), "openAdmin('contact')");
+    + menuButton('📱', t('contact_title'), t('contact_note'), "openAdmin('contact')")
+    + menuButton('🛠️', t('errors_title'), shopList.some(x => +x.errors) ? t('errors_count', { n: sum(shopList.map(x => +x.errors || 0)) }) : t('errors_none'), "openAdmin('errors')");
 }
 const adminShops = () => `<input type="search" id="shopsearch" placeholder="${t('admin_search')}" aria-label="${t('admin_search')}" value="${esc(adminSearch)}" oninput="adminSearch=this.value;drawShopRows()">
   <div class="tabs">${['all', 'paid', 'trials', 'ended'].map(k => `<button type="button" class="${k === adminFilter ? 'on' : ''}" onclick="adminFilter='${k}';drawAdmin()">${t('admin_' + k)}</button>`).join('')}</div><div id="shops"></div>`;
@@ -2469,7 +2529,8 @@ function adminShopPage(x) {
         <button onclick="adminExtend(this)">${t('extend_confirm', { period: t('period_' + form.months) })}</button></div>` : ''}</div>
     <div class="panel">${finRow(t('owner_name'), esc(x.owner_name || t('no_name')))}${x.phone ? finRow(t('phone_label'), `<bdi dir="ltr">${esc(localPhone(x.phone))}</bdi>`) : ''}
       ${finRow(t('login_account'), `<bdi dir="ltr" class="long">${esc(loginName(x.owner_email))}</bdi>`)}${finRow(t('joined_on'), dmy(x.created))}${x.invited_by ? finRow(t('invited_by'), esc(x.invited_by) + (x.gift_given ? ' 🎁' : '')) : ''}${+x.invited_count ? finRow(t('invited_count'), String(x.invited_count)) : ''}${finRow(t('staff_count'), String(x.staff_count))}${finRow(t('orders_count'), String(x.order_count))}${x.last_order ? finRow(t('last_order'), dmy(x.last_order)) : ''}
-      ${x.phone ? contactRow(x.phone, inArabic(() => t(note, { name: x.owner_name, shop: x.name, date: x.active_until ? dmy(x.active_until) : '' }))) : ''}</div>
+      ${x.phone ? contactRow(x.phone, inArabic(() => t(note, { name: x.owner_name, shop: x.name, date: x.active_until ? dmy(x.active_until) : '' }))) : ''}${+x.errors ? `<button class="alt" onclick="openAdmin('errors')">🛠️ ${t('errors_count', { n: x.errors })}</button>` : ''}</div>
+    <div class="panel form"><label>${t('shop_note')}<textarea id="shopnote" rows="3" maxlength="1000" placeholder="${t('shop_note_hint')}" oninput="typedNotes['${x.shop_id}']=this.value">${esc(typedNotes[x.shop_id] ?? x.note ?? '')}</textarea></label><button class="alt" onclick="saveShopNote(this)">${t('save')}</button></div>
     ${x.mine ? `<p class="hint">${t('my_shop')}</p>` : `<div class="panel">
       ${isPhoneLogin(x.owner_email) ? `<button class="alt" onclick="resetFor('${x.owner_id}',shopList.find(s=>s.shop_id===adminShop).name,'ownerpass',this)">${t('new_pass_button')}</button><p id="ownerpass" class="bubble" hidden></p>` : ''}
       ${x.active_until && left >= 0 ? `<button class="alt" onclick="adminStop()">${t('stop_shop')}</button>` : ''}
