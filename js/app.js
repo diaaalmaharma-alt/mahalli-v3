@@ -1,4 +1,4 @@
-const APP_VERSION = '58';
+const APP_VERSION = '59';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -761,8 +761,9 @@ function redrawSizes() { drawSizes(); if (currentView === 'orders') list(); }
 function drawSizes() {
   const on = !!shop && !!catalog && cat === SEWING;
   $('sizebox').hidden = !on;
-  $('sizebox').innerHTML = on ? sizesBox($('cphone').value) || `<p class="hint">📏 ${t('sizes_need_phone')}</p>` : '';
+  $('sizebox').innerHTML = on ? sizesBox($('cphone').value) || `<div class="panel sizes"><b>📏 ${t('sizes_book')}</b><small>${t('sizes_need_phone')}</small><button type="button" class="alt" onclick="askSizePhone()">${t('sizes_write_phone')}</button></div>` : '';
 }
+function askSizePhone() { $('cphone').scrollIntoView({ block: 'center' }); $('cphone').focus({ preventScroll: true }); }
 function sizesBox(phone) {
   const key = sizeKey(phone);
   if (!key) return '';
@@ -916,6 +917,7 @@ async function pickCustomer(i) {
 }
 $('cname').oninput = $('cphone').oninput = customerTyping;
 $('cphone').onchange = checkPoints;
+$('cphone').addEventListener('input', drawSizes); // تظهر المقاسات فور اكتمال الرقم
 /* سيارة سابقة: يكفي جزء من رقم اللوحة */
 let carsFound = [];
 $('cplate').oninput = () => {
