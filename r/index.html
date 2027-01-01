@@ -31,6 +31,7 @@ fieldset{border:0;padding:0}legend{font-weight:700;font-size:15px;padding:0 0 6p
 .pick label{display:block;position:relative}.pick input{position:absolute;opacity:0;width:100%;height:100%;inset:0;padding:0;cursor:pointer}.pick span{display:block;border:2px solid var(--line);border-radius:12px;padding:8px 16px;font-weight:700}.pick input:checked+span{background:var(--mint);border-color:var(--mint);color:#fff}.pick input:focus-visible+span{outline:3px solid #f0b440;outline-offset:2px}
 button{font:700 17px Cairo,system-ui,sans-serif;background:var(--mint);color:#fff;border:0;border-radius:12px;padding:13px;cursor:pointer}button:disabled{opacity:.6}button.plain{background:#e3f4fb;color:var(--deep);padding:9px;font-size:15px}
 .bad{color:#b91c1c;font-weight:700;text-align:center}.trap{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
+#contact{display:flex;gap:10px}#contact a{flex:1;border-radius:12px;padding:11px;text-align:center;font-weight:700;text-decoration:none;background:#e3f4fb;color:var(--deep)}#contact a+a{background:#dcfce7;color:#14532d}
 footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-weight:700}
 </style>
 </head>
@@ -51,6 +52,7 @@ footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-w
     <button id="send">إرسال الطلب</button>
     <p class="say" style="font-size:14px">يصل اسمك ورقمك وعنوانك إلى المحل ليخدمك. الطلب غير مؤكد حتى يتواصل معك.</p>
   </form>
+  <div id="contact" hidden><a id="tel">📞 اتصال</a><a id="wa" target="_blank" rel="noopener">💬 واتساب</a></div>
 </main>
 <footer>يعمل بواسطة <a href="../about/">محلّي برو</a> لإدارة المغاسل</footer>
 <script>
@@ -71,6 +73,7 @@ async function start() {
     const shop = await res.json();
     if (!shop) return screen('الصفحة متوقفة حالياً', 'تواصل مع المحل مباشرة.');
     $('shop').textContent = shop.name; document.title = 'اطلب من ' + shop.name;
+    $('contact').hidden = !/^\d{9,15}$/.test(shop.phone || ''); $('tel').href = 'tel:+' + shop.phone; $('wa').href = 'https://wa.me/' + shop.phone;
     screen('أرسل طلبك', 'ونتواصل معك لتأكيد الموعد والسعر.');
     const chosen = Object.keys(KINDS).filter(k => shop.sections.includes(k)), kinds = chosen.length ? chosen : Object.keys(KINDS).filter(k => k !== 'خياطة');
     kinds.forEach(k => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'radio'; i.name = 'kind'; i.value = k; i.checked = kinds.length === 1; s.textContent = KINDS[k]; l.append(i, s); $('pick').append(l); });

@@ -35,6 +35,7 @@ button{font:700 17px Cairo,system-ui,sans-serif;background:var(--mint);color:#ff
 #points{border-top:2px dashed var(--line);padding-top:16px;display:grid;gap:10px}#points .have{font-size:20px;text-align:center}#points ul{border:0;padding:0}#points .won{color:var(--mint);font-weight:700}#points .say{font-size:15px}.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--mint);border-radius:9px}
 #follow{display:flex;flex-wrap:wrap;gap:10px}#follow a{flex:1 1 130px;background:#e3f4fb;color:var(--deep);border-radius:12px;padding:11px;text-align:center;font-weight:700;text-decoration:none;font-size:15px}
 #review{background:#f0b440;color:#0f2f38;border-radius:12px;padding:12px;text-align:center;font-weight:700;text-decoration:none}
+#contact{display:flex;gap:10px}#contact a{flex:1;border-radius:12px;padding:11px;text-align:center;font-weight:700;text-decoration:none;background:#e3f4fb;color:var(--deep)}#contact a+a{background:#dcfce7;color:#14532d}
 footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-weight:700}
 </style>
 </head>
@@ -46,6 +47,7 @@ footer{color:#d5edf3;font-size:14px;text-align:center}footer a{color:#fff;font-w
   <dl id="facts" hidden></dl>
   <ul id="items" hidden></ul>
   <section id="points" hidden></section>
+  <div id="contact" hidden><a id="tel">📞 اتصال</a><a id="wa" target="_blank" rel="noopener">💬 واتساب</a></div>
   <a id="review" target="_blank" rel="noopener" hidden>⭐ قيّمنا على جوجل</a>
   <div id="follow" hidden><a id="fb" target="_blank" rel="noopener" hidden>تابعنا على فيسبوك</a><a id="ig" target="_blank" rel="noopener" hidden>تابعنا على إنستغرام</a></div>
   <button id="again" type="button" hidden>إعادة المحاولة</button>
@@ -93,6 +95,7 @@ function draw(o) {
   for (const [id, link] of [['fb', o.facebook], ['ig', o.instagram]]) { $(id).hidden = !/^https:\/\//.test(link || ''); if (link) $(id).href = link; }
   $('follow').hidden = $('fb').hidden && $('ig').hidden;
   $('review').hidden = !/^https:\/\//.test(o.review || ''); if (o.review) $('review').href = o.review;
+  $('contact').hidden = !/^\d{9,15}$/.test(o.phone || ''); $('tel').href = 'tel:+' + o.phone; $('wa').href = 'https://wa.me/' + o.phone + '?text=' + encodeURIComponent('مرحباً، بخصوص طلبي رقم ' + o.number);
   document.title = title + ' · ' + o.shop;
 }
 const points = n => n === 1 ? 'نقطة' : n === 2 ? 'نقطتان' : n + (n >= 3 && n <= 10 ? ' نقاط' : ' نقطة');

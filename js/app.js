@@ -1,4 +1,4 @@
-const APP_VERSION = '60';
+const APP_VERSION = '61';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -87,6 +87,7 @@ function drawRequests() {
 function acceptRequest(id) {
   const q = requests.find(x => x.id === id);
   if (bill().items.length && !confirm(t('request_replace'))) return;
+  hideReceipt(); dropDraft(); orderKey = newKey();
   fromRequest = q; qty = {}; carpets = {}; jobs = []; newSizes = {}; makeForm = null; newTags = new Set(q.address ? ['delivery'] : []);
   if (sectionsOf(catalog).includes(q.section)) cat = q.section;
   ['cplate', 'disc', 'paid', 'visittime'].forEach(k => $(k).value = ''); payMode = 'none';
@@ -133,7 +134,8 @@ async function copyText(text) { try { await navigator.clipboard.writeText(text);
 // التقييم والمتابعة طلب بلا مقابل: جوجل وفيسبوك يمنعان مكافأتهما
 function linksPage() {
   const s = shop.shops, box = (id, label, hint, value) => `<label>${t(label)}<input id="${id}" dir="ltr" maxlength="300" autocapitalize="off" placeholder="${hint}" value="${esc(value || '')}"></label>`;
-  return `<div class="panel form"><small>${t('links_hint')}</small>${box('reviewurl', 'review_link', 'https://g.page/r/...', s.review_url)}<small>${t('review_hint')}</small>
+  return `<div class="panel form"><label>${t('contact_phone')}<input id="contactphone" type="tel" dir="ltr" maxlength="20" placeholder="${TEXT_VARS.phoneExample}" value="${esc(s.contact_phone ? localPhone(s.contact_phone) : '')}"></label><small>${t('contact_phone_hint')}</small></div>
+    <div class="panel form"><small>${t('links_hint')}</small>${box('reviewurl', 'review_link', 'https://g.page/r/...', s.review_url)}<small>${t('review_hint')}</small>
     ${box('fburl', 'facebook_link', 'https://facebook.com/...', s.facebook)}${box('igurl', 'instagram_link', '@myshop', s.instagram)}</div>
     <button onclick="saveLinks(this)">${t('save')}</button>`;
 }
@@ -141,7 +143,9 @@ function saveLinks(btn) {
   const clean = v => v.trim().replace(/^http:/, 'https:').replace(/^(?=(www\.|m\.)?(facebook|instagram|fb)\.)/, 'https://');
   const review = clean($('reviewurl').value), facebook = clean($('fburl').value), name = $('igurl').value.trim();
   const instagram = /^@?[\w.]+$/.test(name) && !/instagram\.com/.test(name) ? 'https://instagram.com/' + name.replace('@', '') : clean(name);
-  saveExtra(btn, 'set_links', { new_review: review, new_facebook: facebook, new_instagram: instagram }, () => ({ review_url: review, facebook, instagram }));
+  const typed = digits($('contactphone').value), phone = typed ? intl(typed) : '';
+  if (typed && !validPhone(typed)) return say(t('need_phone'));
+  saveExtra(btn, 'set_links', { new_review: review, new_facebook: facebook, new_instagram: instagram, new_contact: phone }, () => ({ review_url: review, facebook, instagram, contact_phone: phone }));
 }
 
 /* ===== نقاط الزبائن: على المدفوع وعلى دعوة زبون جديد. الرصيد في قاعدة البيانات، والهدية خصم على الطلب ===== */
@@ -444,7 +448,7 @@ async function refresh() {
   // الزر للترتيب فقط. الحماية الحقيقية داخل دوال قاعدة البيانات
   const admin = (await db.rpc('is_admin')).data === true;
   document.querySelectorAll('.adm').forEach(b => b.hidden = !admin);
-  const { data, error } = await db.from('members').select('role, shop_id, perms, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, last_order_number, review_url, facebook, instagram, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
+  const { data, error } = await db.from('members').select('role, shop_id, perms, shops(name, active_until, plan, owner_name, phone, messages, attendance, lat, lng, radius, last_order_number, review_url, facebook, instagram, contact_phone, points_on, points_rate, points_referral, rewards, page_code, page_open)').maybeSingle();
   if (error) return fail('fail_shop', error);
   if (!data) {
     if (isPhoneLogin(session.user?.email)) $('ownerphone').value = loginName(session.user.email);
@@ -468,6 +472,7 @@ async function refresh() {
   $('title').textContent = shop.shops.name;
   show('home');
   applyPermissions();
+  restoreDraft();
   cleanPhotos();
   loadNotes(); checkPush(); loadClock(); loadMembers(); claimReferral();
   if (noteInLink) { const number = noteInLink[1]; noteInLink = null; history.replaceState(null, '', location.pathname); openFromNote(number); }
@@ -689,7 +694,7 @@ let samplePrices = false; // المحل لم يحفظ أسعاره بعد
 /* أقسام المحل وخدماته: تظهر للمحل الجديد أول مرة، وبعدها من الإعدادات */
 let picks = null;
 function sectionPicker(first) {
-  picks = picks || { sections: sectionsOf(catalog), services: offered(catalog) };
+  picks = picks || { sections: first ? [] : sectionsOf(catalog), services: offered(catalog) };
   const chips = (kind, keys, name) => `<div class="chips">${keys.map(k => `<button type="button" class="chip big${picks[kind].includes(k) ? ' on' : ''}" aria-pressed="${picks[kind].includes(k)}" onclick="togglePick('${kind}','${k}')">${name(k)}</button>`).join('')}</div>`;
   return `<b>${t('sections_question')}</b>${chips('sections', Object.keys(CATEGORIES), k => `${typeof CAT_ICONS[k] === 'string' && k !== CARPETS ? CAT_ICONS[k] + ' ' : ''}${catName(k)}`)}
     ${picks.sections.includes(CLOTHES) ? `<b>${t('offered_title')}</b>${chips('services', SERVICES, k => t('svc_' + k))}` : ''}
@@ -697,11 +702,12 @@ function sectionPicker(first) {
 }
 function togglePick(kind, k) {
   const now = picks[kind], order = kind === 'sections' ? Object.keys(CATEGORIES) : SERVICES;
-  if (now.includes(k) && now.length === 1) return say(t('need_one_pick'));
+  if (now.includes(k) && now.length === 1 && (kind !== 'sections' || catalog.sections || !samplePrices)) return say(t('need_one_pick'));
   picks[kind] = order.filter(x => x === k ? !now.includes(k) : now.includes(x)); say('');
   if (settingsPage === 'sections' && currentView === 'settings') settings(); else drawSetup();
 }
 async function savePicks(btn) {
+  if (!picks.sections.length) return say(t('need_one_pick'));
   btn.disabled = true; say('');
   const kept = qty, keptCarpets = carpets, keptJobs = jobs;
   const first = samplePrices && !catalog.sections;
@@ -750,7 +756,7 @@ const starterHidden = () => { try { return localStorage.getItem('starter') === '
 function hideStarter() { try { localStorage.setItem('starter', 'done'); } catch (e) { /* اختياري */ } $('starter').hidden = true; }
 function drawStarter() {
   const mine = shop && shop.role === 'owner' && !shop.expired && catalog?.sections;
-  const steps = !mine ? [] : [['step_prices', !samplePrices, "view('prices')"], ['step_order', +shop.shops.last_order_number > 0, "$('cname').focus()"], ['step_push', pushOn, "view('notes')"]];
+  const steps = !mine ? [] : [['step_prices', !samplePrices, "view('prices')"], ['step_order', +shop.shops.last_order_number > 0, "$('cname').focus()"], ['step_contact', !!shop.shops.contact_phone, "openSettings('links')"], ['step_push', pushOn, "view('notes')"]];
   const on = steps.some(([, done]) => !done) && !starterHidden();
   $('starter').hidden = !on;
   $('starter').innerHTML = !on ? '' : `<div class="panel starter"><div class="sum"><b>🚀 ${t('starter_title')}</b><button type="button" class="link" onclick="hideStarter()">${t('starter_hide')}</button></div>${steps.map(([key, done, go]) =>
@@ -882,6 +888,7 @@ function draw() {
     + `<b>${t('custom_size')}</b><div class="item custom"><input id="len" type="number" min="0" step="any" placeholder="${t('length')}"><input id="wid" type="number" min="0" step="any" placeholder="${t('width')}"><button onclick="addCustom()">${t('add_plain')}</button></div>`;
   if (cat === SEWING && sewTab === 'make' && !catalog.items.some(isMake)) $('items').innerHTML += `<div class="panel empty"><span>${t('make_empty')}</span>${shop && can('editPrices') ? `<button type="button" onclick="openMakePrices()">✨ ${t('ready_make')}</button>` : `<small>${t('ask_owner_prices')}</small>`}</div>`;
   if (cat === SEWING && sewTab === 'fix') $('items').innerHTML += `<b>${t('job_title')}</b><div class="item custom job"><input id="jobname" maxlength="60" aria-label="${t('job_name')}" placeholder="${t('job_name')}"><input id="jobprice" type="number" min="0" step="any" inputmode="decimal" aria-label="${t('price')}" placeholder="${t('price')}"><button onclick="addJob()">${t('add_plain')}</button></div>`;
+  if (!$('save').disabled && (makeForm || bill().items.length)) hideReceipt();
   drawSizes();
   drawSetup();
   totals();
@@ -928,7 +935,16 @@ $('save').onclick = async () => {
   if (friend && (!validPhone(friend) || intl(friend) === intl(phone))) return say(t('err_friend'));
   $('save').disabled = true;
   try {
-    const { data, error } = await db.from('orders').insert({ shop_id: shop.shop_id, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...(gift && b.discount > 0 && { reward_name: gift.name, reward_points: gift.points }), ...(friend && { referred_by: intl(friend) }), ...b }).select('id, number, track').single();
+    const row = { shop_id: shop.shop_id, client_key: orderKey, customer_name: name, customer_phone: phone, plate, ...(newTags.has('delivery') && { address: $('address').value.trim(), visit_time: $('visittime').value || null }), due_date: due, pay_method: $('method').value, tags: [...newTags], note: $('note').value.trim(), ...(gift && b.discount > 0 && { reward_name: gift.name, reward_points: gift.points }), ...(friend && { referred_by: intl(friend) }), ...b };
+    const insert = () => db.from('orders').insert(row).select('id, number, track').single();
+    let { data, error } = await insert(), earlier = null;
+    // المحاولة السابقة وصلت رغم انقطاع الإنترنت: لا ننشئ طلباً ثانياً، إلا إذا غيّر الموظف الطلب بعدها
+    if (error && /orders_client_key/.test(error.message)) {
+      const old = await db.from('orders').select('id, number, track, customer_name, customer_phone, plate, items, total, paid').eq('shop_id', shop.shop_id).eq('client_key', orderKey).maybeSingle();
+      if (old.error) error = old.error;
+      else if (old.data && orderSign(old.data) === orderSign(row)) ({ data } = old), error = null;
+      else { earlier = old.data?.number; row.client_key = orderKey = newKey(); ({ data, error } = await insert()); }
+    }
     if (error) fail('fail_save_order', error);
     else {
       $('wa').href = receiptLink({ number: data.number, track: data.track, customer_name: name, customer_phone: phone, plate, due_date: due, ...b });
@@ -938,17 +954,60 @@ $('save').onclick = async () => {
       $('label').hidden = !$('label').innerHTML;
       gift = null; clearPoints(); finishRequest(phone); keepNewSizes(phone); makeForm = null;
       shop.shops.last_order_number = data.number;
-      qty = {}; carpets = {}; jobs = []; newTags.clear(); payMode = 'none'; ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'].forEach(id => $(id).value = ''); drawTags();
-      $('method').value = 'cash'; clearCustomer(); resetDue(); draw();
+      emptyForm();
       const queue = newPhotos; newPhotos = []; drawNewPhotos();
       if (queue.length) say(t('uploading'));
       const failed = await uploadPhotos(data.id, queue.map(p => p.blob));
       queue.forEach(p => URL.revokeObjectURL(p.url));
-      say(t(failed ? 'order_saved_no_photos' : 'order_saved', { id: data.number }));
+      say(earlier ? t('order_saved_twice', { id: data.number, earlier }) : t(failed ? 'order_saved_no_photos' : 'order_saved', { id: data.number }));
     }
   } catch (e) { say(t('offline')); }
   $('save').disabled = false;
 };
+
+/* ===== الطلب الذي لم يُحفظ بعد: نسخة على هذا الجهاز فقط، تعود إذا أُعيد فتح التطبيق ===== */
+const newKey = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+let orderKey = newKey(); // يبقى نفسه حتى يُحفظ الطلب، فلا تتكرر المحاولة
+const orderSign = o => JSON.stringify([o.customer_name, o.customer_phone, o.plate || '', round(+o.total), round(+o.paid), o.items.map(x => [x.name, +x.price, +x.qty])]);
+const DRAFT_FIELDS = ['cname', 'cphone', 'cplate', 'disc', 'paid', 'note', 'address', 'visittime'];
+function dropDraft() { clearTimeout(draftTimer); $('draftnote').hidden = true; try { localStorage.removeItem('draft'); } catch (e) { /* اختياري */ } }
+function emptyForm() {
+  qty = {}; carpets = {}; jobs = []; newSizes = {}; makeForm = null; fromRequest = null; newTags.clear(); payMode = 'none'; DRAFT_FIELDS.forEach(id => $(id).value = ''); drawTags();
+  $('method').value = 'cash'; orderKey = newKey(); clearCustomer(); resetDue(); draw(); dropDraft();
+}
+function discardDraft() { if (!confirm(t('draft_confirm'))) return; clearPoints(); emptyForm(); }
+let draftTimer;
+function saveDraft() {
+  if (!shop || !catalog || $('save').disabled) return;
+  try {
+    if (!bill().items.length && !makeForm && !DRAFT_FIELDS.some(id => $(id).value)) return localStorage.removeItem('draft');
+    const disc = gift ? Math.max(0, round((+$('disc').value || 0) - gift.amount)) || '' : $('disc').value; // الهدية تُختار من جديد
+    localStorage.setItem('draft', JSON.stringify({ at: Date.now(), shop: shop.shop_id, prices: JSON.stringify(catalog), orderKey, cat, service, sewTab, qty, carpets, jobs, newSizes, makeForm, fromRequest, payMode, tags: [...newTags],
+      method: $('method').value, due: dueChanged ? $('due').value : '', photos: newPhotos.length, fields: Object.fromEntries(DRAFT_FIELDS.map(id => [id, id === 'disc' ? disc : $(id).value])) }));
+  } catch (e) { /* التخزين ممنوع أو ممتلئ: يعمل التطبيق بدونه */ }
+}
+function restoreDraft() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem('draft')); } catch (e) { /* لا شيء */ }
+  if (!d || !can('createOrder') || bill().items.length || $('cname').value || $('cphone').value) return;
+  if (d.shop !== shop.shop_id || Date.now() - d.at > 12 * 3600000) return dropDraft();
+  // تغيّرت الأسعار: نعيد بيانات الزبون فقط، حتى لا يُحسب الطلب بسعر قديم
+  const same = d.prices === JSON.stringify(catalog);
+  if (same) ({ cat, service, sewTab, qty, carpets, jobs, newSizes, makeForm } = d);
+  ({ orderKey, fromRequest, payMode } = d); newTags = new Set(d.tags);
+  for (const id of DRAFT_FIELDS) $(id).value = d.fields[id] || '';
+  drawTags(); $('visittime').value = d.fields.visittime || ''; $('method').value = d.method; sizeSig = ''; draw();
+  if (d.due && d.due >= day()) { dueChanged = true; setDue(d.due); }
+  $('draftnote').hidden = false;
+  $('draftnote').innerHTML = `${t(same ? 'draft_back' : 'draft_back_prices')}${d.photos ? ' ' + t('draft_photos') : ''} <button type="button" class="link" onclick="discardDraft()">${t('draft_clear')}</button>`;
+  if ($('cphone').value) checkPoints();
+}
+for (const type of ['input', 'click', 'change']) $('newview').addEventListener(type, () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 300); });
+addEventListener('pagehide', saveDraft);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
+// إيصال الطلب السابق يختفي عندما يبدأ طلب جديد، حتى لا يُرسل لزبون آخر
+function hideReceipt() { $('sent').hidden = $('label').hidden = true; }
+$('newview').addEventListener('input', hideReceipt);
 
 /* ===== زبون سابق: يظهر أثناء كتابة الاسم أو الهاتف، ولمسة واحدة تعبئ الخانتين ===== */
 let custLatest = 0, custTimer, custFound = [];
@@ -960,7 +1019,6 @@ async function customerOrders(filterBy) {
 }
 function customerTyping(event) {
   clearCustomer();
-  $('label').hidden = true; // بدأ طلب جديد
   const byPhone = event.target.id === 'cphone', num = digits($('cphone').value), name = $('cname').value.trim();
   if (byPhone ? num.length < 4 : name.length < 2) return;
   custTimer = setTimeout(async () => {
@@ -1259,10 +1317,45 @@ function cardTap(event, id) {
 // "تسليم وقبض" يبدّل صف الأزرار باختيار طريقة الدفع، دون نافذة تأكيد
 let paying = null;
 function askPay(id) { paying = id; list(); }
+// خانة المبلغ فيها الباقي كله، ويكتب الموظف أقل منه إذا دفع الزبون جزءاً
+const amountBox = (id, rest) => `<input id="amt${id}" class="amount" type="number" min="0" max="${rest}" step="any" inputmode="decimal" aria-label="${t('amount_input')}" value="${rest}">`;
+function readAmount(id, rest) {
+  const amount = round(+$('amt' + id).value);
+  if (amount > 0 && amount <= rest) return amount;
+  say(t('need_part', { amount: money(rest) })); return 0;
+}
 function payRest(id, method) {
-  const o = orders.find(x => x.id === id);
+  const o = orders.find(x => x.id === id), rest = round(o.total - o.paid), amount = readAmount(id, rest);
+  if (!amount || (amount < rest && !confirm(t('confirm_part', { amount: money(amount), rest: money(round(rest - amount)) })))) return;
   paying = null; list();
-  change(id, { ...(o.status !== 'delivered' && { status: 'delivered' }), paid: +o.total, pay_method: method }, true);
+  change(id, { ...(o.status !== 'delivered' && { status: 'delivered' }), paid: round(+o.paid + amount), pay_method: method }, true);
+}
+function receivePart(id) {
+  const o = orders.find(x => x.id === id), amount = readAmount(id, round(o.total - o.paid));
+  if (amount) change(id, { paid: round(+o.paid + amount), pay_method: $('m' + id).value });
+}
+/* تصحيح المقبوض: للمالك فقط، وقاعدة البيانات تتأكد من ذلك. الفرق يُسجَّل في حركة المال */
+let fixingPaid = null;
+function fixPaidBox(o) {
+  if (shop.role !== 'owner' || o.status === 'cancelled' || o.membership_id || !(+o.paid > 0)) return '';
+  if (fixingPaid !== o.id) return `<button class="alt" onclick="fixingPaid=${o.id};list()">${t('fix_paid')}</button>`;
+  return `<div class="fix-box"><b>${t('fix_paid')}</b><small>${t('fix_paid_hint')}</small><div class="pay"><input id="fixpaid" type="number" min="0" max="${+o.total}" step="any" inputmode="decimal" aria-label="${t('fix_paid_input')}" value="${+o.paid}"><select id="fixmethod" aria-label="${t('pay_method')}">${['cash', 'cliq'].map(k => `<option value="${k}"${k === o.pay_method ? ' selected' : ''}>${t(k)}</option>`).join('')}</select></div>
+    <div class="pay"><button onclick="saveFixPaid(${o.id})">${t('save')}</button><button class="alt" onclick="fixingPaid=null;list()">${t('cancel')}</button></div></div>`;
+}
+async function saveFixPaid(id) {
+  const o = orders.find(x => x.id === id), raw = $('fixpaid').value, paid = round(+raw);
+  if (raw === '' || !(paid >= 0 && paid <= +o.total)) return say(t('need_fix_paid', { amount: money(+o.total) }));
+  if (paid === +o.paid) { fixingPaid = null; return list(); }
+  if (!confirm(t('confirm_fix_paid', { old: money(+o.paid), now: money(paid) }))) return;
+  if (await change(id, { paid, pay_method: $('fixmethod').value }, true)) { fixingPaid = null; say(t('paid_fixed')); }
+}
+// ضغطة بالخطأ: يرجع الطلب خطوة واحدة، والمبلغ المقبوض يبقى كما هو
+const backButton = o => o.status === 'ready' ? `<button class="alt" onclick="stepBack(${o.id},'received')">↩️ ${t('back_received')}</button>`
+  : o.status === 'delivered' && !o.membership_id ? `<button class="alt" onclick="stepBack(${o.id},'ready')">↩️ ${t('back_ready')}</button>` : '';
+async function stepBack(id, status) {
+  const o = orders.find(x => x.id === id);
+  if (!confirm(t(status === 'ready' ? 'confirm_back_ready' : 'confirm_back_received', { id: o.number }))) return;
+  if (await change(id, { status }, true)) say(t('stepped_back', { id: o.number }));
 }
 /* إلغاء الطلب: للمالك، بسبب إجباري. لا يُمسح شيء */
 let cancelling = null;
@@ -1410,7 +1503,7 @@ function card(o) {
     : open ? `<button class="${kind}" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
   const quick = cancelled || !o.customer_phone ? '' : `<a class="quick${remind ? ' long-quick' : ''}" target="_blank" rel="noopener" aria-label="${t(remind ? 'remind' : 'whatsapp')}"${remind ? ` onclick="markReminded(${o.id})"` : ''} href="${esc(wa(o.customer_phone, text + linkTail(o)))}">💬${remind ? ' ' + t('remind') : ''}</a><a class="quick" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a>`;
   const actions = cancelled ? '' : paying === o.id
-    ? `<b>${t('how_paid', { amount: rest.toFixed(REGION.decimals) })}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
+    ? `<b class="how">${t('how_paid')} ${amountBox(o.id, rest)}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
     : (working ? `<button class="main" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '') + main + quick;
   return `<div id="order${o.id}" class="order${late ? ' late' : ''}${opened.has(o.id) ? ' open' : ''}" onclick="cardTap(event,${o.id})">
     <div class="sum"><span class="head"><button class="who" aria-expanded="${opened.has(o.id)}">#${o.number} ${whoIs(o)}</button> ${working && !searching ? '' : `<span class="tag state-${o.status}">${t('status_' + o.status)}</span>`}${o.edited_at ? ` <span class="tag edited">${t('edited_tag')}</span>` : ''}${o.order_photos?.length ? ` <span aria-label="${t('photo')}">📷</span>` : ''}</span><b class="money">${cancelled ? `<s>${money(+o.total)}</s>` : rest > 0 ? `<small>${t('rest_short')}</small> ${money(rest)}` : t('paid_full')}</b></div>
@@ -1431,12 +1524,13 @@ function card(o) {
       ${piecesLine(o.items) ? `<b>${piecesLine(o.items)}</b>` : ''}
       <div class="sum"><span>${t('total')}</span><b>${money(+o.total)}</b></div>
       ${open ? `<label>${t('due_date')}: <select onchange="if (this.value) change(${o.id},{due_date:this.value})">${dueOptions(o.due_date)}</select></label>` : ''}
-      ${open && rest > 0 ? `<div class="pay"><select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="change(${o.id},{paid:${+o.total},pay_method:$('m${o.id}').value})">${t('receive_rest')}</button></div>
+      ${open && rest > 0 ? `<div class="pay">${paying === o.id ? '' : amountBox(o.id, rest)}<select id="m${o.id}" aria-label="${t('pay_method')}"><option value="cash">${t('cash')}</option><option value="cliq">${t('cliq')}</option></select><button class="alt" onclick="receivePart(${o.id})">${t('receive_rest')}</button></div>
       <button class="alt" onclick="change(${o.id},{status:'delivered'})">${t('deliver_debt')}</button>` : ''}
       ${open ? `<button class="alt" onclick="editNotes(${o.id})">${t('edit_notes')}</button>` : ''}${notesEditor(o)}
       ${editBox(o)}
+      ${backButton(o)}${fixPaidBox(o)}
       ${!open && o.customer_phone && can('eraseCustomer') ? `<button class="alt danger" onclick="eraseCustomer(${o.id},this)">${t('erase_customer')}</button>` : ''}
-      ${o.edited_at && !cancelled ? `<a target="_blank" rel="noopener" href="${esc(receiptLink(o))}">${t('send_new_receipt')}</a><a href="${esc(receiptSms(o))}">${t('send_new_sms')}</a>` : ''}
+      ${!cancelled && o.customer_phone ? `<a target="_blank" rel="noopener" href="${esc(receiptLink(o))}">${t(o.edited_at ? 'send_new_receipt' : 'send_receipt')}</a><a href="${esc(receiptSms(o))}">${t(o.edited_at ? 'send_new_sms' : 'send_sms')}</a>` : ''}
       ${open ? `<a target="_blank" rel="noopener" href="${esc(trackLink(o.track))}">🔗 ${t('track_open')}</a>` : ''}
       ${historyView(o)}
       ${cancelBox(o)}
@@ -1475,7 +1569,7 @@ async function eraseCustomer(id, btn) {
 function confirmText(id, patch) {
   const o = orders.find(x => x.id === id), rest = o ? round(o.total - o.paid) : 0;
   const delivering = patch.status === 'delivered';
-  const vars = { id: o?.number, amount: money(rest), method: patch.pay_method ? t(patch.pay_method) : '' };
+  const vars = { id: o?.number, amount: money('paid' in patch ? round(patch.paid - o.paid) : rest), method: patch.pay_method ? t(patch.pay_method) : '' };
   if ('paid' in patch) return t('confirm_rest', vars);
   if (delivering) return t(rest > 0 ? 'confirm_deliver_debt' : 'confirm_deliver', vars);
   return '';
@@ -1484,8 +1578,12 @@ async function change(id, patch, confirmed = false) {
   const question = !confirmed && confirmText(id, patch);
   if (question && !confirm(question)) return;
   say('');
-  const { data, error } = await db.from('orders').update(patch).eq('id', id).select('number').single();
+  // المبلغ يُحسب مما نراه: إن قبض جهاز آخر في هذه الأثناء لا نكتب فوقه
+  let query = db.from('orders').update(patch).eq('id', id);
+  if ('paid' in patch) query = query.eq('paid', orders.find(x => x.id === id).paid);
+  const { data, error } = await query.select('number').maybeSingle();
   if (error) return fail('fail_save_change', error);
+  if (!data) { await load(); say(t('err_changed')); return; }
   if (patch.status === 'delivered') say(t('delivered_done', { id: data.number }));
   load();
   return true;
@@ -1755,17 +1853,19 @@ function debtsWindow() {
   const rows = fin.debts.map(d => `<div class="entry"><div class="sum"><b>#${d.number} ${esc(d.name)}</b><b>${money(+d.rest)}</b></div>
     <small>${dmy(d.date)}</small>
     <div class="actions">${paying === d.id
-      ? `<b>${t('how_paid', { amount: (+d.rest).toFixed(REGION.decimals) })}</b><button class="main" onclick="payDebt(${d.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payDebt(${d.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="paying=null;drawFinance()">✕</button>`
+      ? `<b class="how">${t('how_paid')} ${amountBox(d.id, +d.rest)}</b><button class="main" onclick="payDebt(${d.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payDebt(${d.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="paying=null;drawFinance()">✕</button>`
       : `<button class="main" onclick="paying=${d.id};drawFinance()">${t('collect')}</button>`}</div>${!d.phone ? '' : contactRow(d.phone, inArabic(() => t('delivered_message', { shop: shop.shops.name, id: d.number }) + t('ready_rest', { amount: money(+d.rest) })))}</div>`).join('');
   return `<div class="panel big"><span>${t('debts_delivered')}</span><b>${money(debtsTotal())}</b></div>`
     + (rows || `<p class="hint">${t('no_debts')}</p>`)
     + `<div class="panel">${finRow(t('debts_active'), money(+fin.active_owed))}<button class="alt" onclick="filter='active';view('orders')">${t('show_active')}</button></div>`;
 }
 async function payDebt(id, method) {
-  const d = fin.debts.find(x => x.id === id);
+  const d = fin.debts.find(x => x.id === id), amount = readAmount(id, +d.rest);
+  if (!amount) return;
   paying = null; say('');
-  const { error } = await db.from('orders').update({ paid: +d.total, pay_method: method }).eq('id', id).select('id').single();
+  const { data, error } = await db.from('orders').update({ paid: round(d.total - d.rest + amount), pay_method: method }).eq('id', id).eq('paid', round(d.total - d.rest)).select('id').maybeSingle();
   if (error) { drawFinance(); return fail('fail_save_change', error); }
+  if (!data) { await finance(); return say(t('err_changed')); }
   finance();
 }
 // نموذج واحد مفتوح في كل مرة، وتُحفظ قيمه حتى لا تضيع عند إعادة الرسم
@@ -2474,7 +2574,7 @@ setInterval(checkUpdate, 5 * 60000);
 /* ===== التشغيل ===== */
 for (const name of Object.keys(VIEWS)) $('nav' + name).onclick = () => view(name);
 document.querySelectorAll('.adm').forEach(b => b.onclick = () => { show('admin'); openAdmin(); });
-$('logout').onclick = () => { if (confirm(t('confirm_logout'))) run($('logout'), async () => { await dropPush(); return db.auth.signOut(); }); };
+$('logout').onclick = () => { if (confirm(t('confirm_logout'))) run($('logout'), async () => { await dropPush(); const out = await db.auth.signOut(); if (!out.error) { clearPoints(); emptyForm(); hideReceipt(); } return out; }); };
 document.querySelectorAll('.out').forEach(b => b.onclick = () => run(b, () => db.auth.signOut()));
 translatePage();
 drawAuth();
