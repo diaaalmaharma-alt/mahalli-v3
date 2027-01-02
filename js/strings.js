@@ -1,5 +1,5 @@
 // كل نصوص التطبيق هنا. لإضافة لغة: انسخ كتلة ar وترجم القيم فقط. رسائل الزبائن تبقى بالعربية دائماً (inArabic في app.js).
-const STRINGS_VERSION = '66';
+const STRINGS_VERSION = '67';
 const STRINGS = {
   ar: {
     app_title: 'محلّي برو',

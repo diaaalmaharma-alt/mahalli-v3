@@ -1,4 +1,4 @@
-const APP_VERSION = '66';
+const APP_VERSION = '67';
 // إذا خلط المتصفح ملفات قديمة مع جديدة (بعد تحديث) نعيد التحميل مرة واحدة
 (() => {
   const page = document.querySelector('meta[name="app-version"]')?.content;
@@ -1605,7 +1605,10 @@ function card(o) {
   const kind = working ? 'ready' : 'main';
   const main = rest > 0 ? `<button class="${kind}" onclick="askPay(${o.id})">${t(working ? 'deliver' : open ? 'deliver_collect' : 'collect')}</button>`
     : open ? `<button class="${kind}" onclick="change(${o.id},{status:'delivered'})">${t('deliver')}</button>` : '';
-  const quick = cancelled || !o.customer_phone ? '' : `<a class="quick${remind ? ' long-quick' : ''}" target="_blank" rel="noopener" aria-label="${t(remind ? 'remind' : 'whatsapp')}"${remind ? ` onclick="markReminded(${o.id})"` : ''} href="${esc(wa(o.customer_phone, text + linkTail(o)))}">💬${remind ? ' ' + t('remind') : ''}</a><a class="quick" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a>`;
+  // نفس ترتيب الأزرار داخل البطاقة: اتصال، واتساب، رسالة عادية. وعند التذكير يتقدم زر التذكير
+  const tap = remind ? ` onclick="markReminded(${o.id})"` : '', call = `<a class="quick" aria-label="${t('call')}" href="tel:+${intl(o.customer_phone)}">📞</a>`;
+  const chat = `<a class="quick notify${remind ? ' long-quick' : ''}" target="_blank" rel="noopener" aria-label="${t(remind ? 'remind' : 'whatsapp')}"${tap} href="${esc(wa(o.customer_phone, text + linkTail(o)))}">💬${remind ? ' ' + t('remind') : ''}</a>`;
+  const quick = cancelled || !o.customer_phone ? '' : (remind ? chat + call : call + chat) + `<a class="quick sms" aria-label="${t('sms')}"${tap} href="${esc(sms(o.customer_phone, text))}">✉️</a>`;
   const actions = cancelled ? '' : paying === o.id
     ? `<b class="how">${t('how_paid')} ${amountBox(o.id, rest)}</b><button class="main" onclick="payRest(${o.id},'cash')">${t('cash')}</button><button class="main cliq" onclick="payRest(${o.id},'cliq')">${t('cliq')}</button><button class="alt icon" aria-label="${t('cancel')}" onclick="askPay(null)">✕</button>`
     : (working ? `<button class="main" onclick="change(${o.id},{status:'ready'})">${t('ready_short')}</button>` : '') + main + quick;

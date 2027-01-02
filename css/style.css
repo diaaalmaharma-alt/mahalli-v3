@@ -1,4 +1,4 @@
-:root{--v:"66"}
+:root{--v:"67"}
 *{box-sizing:border-box;margin:0;font-family:Cairo,Tahoma,sans-serif}
 body{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(160deg,#bae6fd,#cffafe 45%,#a7f3d0);color:var(--f-0f172a,#0f172a)}
 .card{width:100%;max-width:420px;background:var(--b-fff,#fff);border-radius:24px}
@@ -247,10 +247,14 @@ button.step-go{background:var(--b-fff,#fff);color:var(--f-0f172a,#0f172a);border
 /* ===== صفحة الطلبات مختصرة ===== */
 .order .what{color:var(--f-475569,#475569);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.order.open .what{display:none}
 .order .money small{font-weight:400;color:var(--f-64748b,#64748b);font-size:13px}
-.order .actions a.quick{flex:0 0 46px;min-height:46px;display:grid;place-items:center;border-radius:12px;background:var(--b-ecfeff,#ecfeff);text-decoration:none;font-size:19px}
+.order .actions a.quick{flex:0 0 44px;min-height:46px;display:grid;place-items:center;border-radius:12px;background:var(--b-ecfeff,#ecfeff);text-decoration:none;font-size:19px}
 .order .actions a.long-quick{flex:0 1 auto;padding-inline:12px;background:var(--b-dcfce7,#dcfce7);color:var(--f-14532d,#14532d);font-size:14px;font-weight:700;white-space:nowrap}
 .day.bad{color:var(--f-b91c1c,#b91c1c)}#filters small{opacity:.8;font-weight:700}
 .order.open .actions a.quick:not(.long-quick){display:none}
+/* تلفون ضيق: أزرار العمل في سطر، والتواصل تحتها بعرض متساوٍ */
+.order .actions a.quick.notify{background:var(--b-dcfce7,#dcfce7)}.order .actions a.quick.sms{background:var(--b-e0f2fe,#e0f2fe)}
+@media (max-width:379px){html[lang=en] .order .actions button{font-size:13px;padding-inline:3px}}
+@media (max-width:339px){.order:not(.open) .actions:has(.quick){flex-wrap:wrap}.order:not(.open) .actions:has(.quick) button{flex:1 1 40%}.order:not(.open) .actions a.quick{flex:1 1 44px}}
 .panel.big .after{color:#fff;font-weight:700}
 .perms-toggle{justify-self:start;text-align:start;padding:6px 0;font-size:14px}
 .perms{display:grid;gap:10px;background:var(--b-f0fdfa,#f0fdfa);border-radius:12px;padding:12px}.perms>small{color:var(--f-475569,#475569)}
@@ -312,6 +316,6 @@ button.recent:not(.alt){display:grid;gap:4px;width:100%;text-align:start;padding
 button.dash-req{width:100%}
 #navnotes svg{width:23px;height:23px}body.wide #navnotes{flex:none;background:var(--b-ecfeff,#ecfeff);color:var(--f-0f766e,#0f766e)}body.wide #navnotes:not(.off){background:var(--accent);color:var(--on-accent)}
 #newview>.col-main>.win-head{margin:-10px 0 0;padding:4px 0}
-html:not([data-theme=light]) #items .item i{background:radial-gradient(circle 27px,#dbeafe4d 55%,#dbeafe00 56%);padding-block:5px}html:not([data-theme=light]) .tabs button:not(.on){box-shadow:none}html:not([data-theme=light]) :is(.order .actions a.quick:not(.long-quick),.order .contacts a:first-child,.contacts a:first-child){background:#2b4f7e}
+html:not([data-theme=light]) #items .item i{background:radial-gradient(circle 27px,#dbeafe4d 55%,#dbeafe00 56%);padding-block:5px}html:not([data-theme=light]) .tabs button:not(.on){box-shadow:none}html:not([data-theme=light]) :is(.order .actions a.quick:not(.notify,.sms),.order .contacts a:first-child,.contacts a:first-child){background:#2b4f7e}
 body.wide .nav #navsettings{width:auto;height:auto;position:static;border-radius:14px}
 .voice textarea{width:100%;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;resize:vertical}#mic{min-height:52px;font-size:17px}#voiceout{display:grid;gap:4px;font-size:14px}#voiceout[hidden]{display:none}
